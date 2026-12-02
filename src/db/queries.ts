@@ -286,14 +286,21 @@ export async function searchVideos(
   }
 
   if (genreSlug && genreSlug !== "Semua") {
-    const genreRow = await db
-      .select({ id: genres.id })
-      .from(genres)
-      .where(eq(genres.slug, genreSlug))
-      .limit(1);
+    // Halaman mengirim nama genre (misal "Drama"), API juga menerima slug
+    // ("drama"). Cocokkan keduanya tanpa peduli huruf besar/kecil.
+    const wanted = genreSlug.trim().toLowerCase();
+    const genreRow = (
+      await db
+        .select({ id: genres.id, slug: genres.slug, name: genres.name })
+        .from(genres)
+    ).find(
+      (row) =>
+        row.slug.toLowerCase() === wanted ||
+        row.name.toLowerCase() === wanted,
+    );
 
-    if (genreRow.length > 0) {
-      const genreId = genreRow[0].id;
+    if (genreRow) {
+      const genreId = genreRow.id;
       const videoIds = (
         await db
           .select({ videoId: videoGenres.videoId })
@@ -302,6 +309,9 @@ export async function searchVideos(
       ).map((row) => row.videoId);
 
       rows = rows.filter((row) => videoIds.includes(row.id));
+    } else {
+      // Genre tak dikenal: jangan diam-diam tampilkan semua video.
+      rows = [];
     }
   }
 
