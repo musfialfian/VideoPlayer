@@ -272,7 +272,10 @@ Checkbox di bawah menandai apa yang **sudah berjalan dan sudah dicek** di branch
   pindah route, pemutar mencapai `readyState 3`, konsol bersih.
 - Resume video yang sudah dihapus → halaman 404 kustom; stream yang gagal dimuat →
   toast "Video gagal dimuat…" tanpa error boundary.
-- Audit kontras 4.2: label nav aktif gagal (±3,6:1); teks lain lolos ≥4,5:1.
+- Audit kontras 4.2 (diukur dari hasil render produksi): label nav aktif memakai token baru
+  `--accent-text` `#FF5A64` → **5,63:1** di atas nav (`bg-surface-2/95` di atas `--bg` ≈
+  `rgb(27,27,32)`), dan tetap 4,86:1 bila backdrop-nya putih murni; label non-aktif
+  `--text-muted` 6,14:1. Ikon aktif tetap `--accent` (3,6:1, ambang grafik 3:1).
 - Stage 5 belum dikerjakan: belum ada `wrangler.jsonc`/konfigurasi
   `@opennextjs/cloudflare`, dan deploy membutuhkan kredensial Cloudflare.
 
@@ -364,11 +367,13 @@ Checkbox di bawah menandai apa yang **sudah berjalan dan sudah dicek** di branch
 ### Stage 4: Comprehensive Testing, UI Polish & Quality Assurance (QA)
 - [x] **4.1 Uji Coba End-to-End & Skenario Error (Edge Cases):** Uji: katalog kosong, slug tidak ada, video gagal dimuat (R2 error), upload file > 500 MB, upload bukan MP4, password salah, koneksi lambat (throttle 3G), dan resume pada video yang sudah dihapus. Semua error wajib tampil via toast/empty state, bukan layar putih.
   * *DoD: tidak ada satu pun kondisi yang menghasilkan layar kosong atau stack trace ke user.*
-- [ ] **4.2 Audit Visual & Responsivitas (Anti-Slop Check):** Periksa di 375px, 390px, 414px, dan desktop 1280px. Cek: tidak ada teks terpotong, poster tidak gepeng, kontras teks ≥ 4.5:1, semua ikon SVG (nol emoji), tidak ada gradien neon.
+- [x] **4.2 Audit Visual & Responsivitas (Anti-Slop Check):** Periksa di 375px, 390px, 414px, dan desktop 1280px. Cek: tidak ada teks terpotong, poster tidak gepeng, kontras teks ≥ 4.5:1, semua ikon SVG (nol emoji), tidak ada gradien neon.
   * *DoD: checklist Ban List Section 3B tercentang semua.*
-  * *Belum lolos (2 Des 2026): kontras label nav aktif ("Beranda"/"Cari") — `text-accent`
-    11 px di atas `bg-surface-2/95` ±3,6:1, di bawah 4,5:1. Item lain lolos: 375/390/414/1280
-    tanpa overflow atau teks terpotong, poster tetap 2:3, nol emoji, nol gradien.*
+  * *Lolos (2 Des 2026, build produksi): kontras label nav aktif 11 px = 5,63:1 (`#FF5A64`
+    di atas komposit `rgb(27,27,32)`), non-aktif 6,14:1 — keduanya ≥4,5:1. Ikon aktif tetap
+    memakai `--accent` (3,6:1, ambang grafik 3:1). Diukur ulang di 375/390/414/1280 px: tanpa
+    overflow horizontal, tanpa teks terpotong, poster tetap 2:3 (0,667), nol emoji, nol gradien,
+    konsol bersih. Perubahan: token `--accent-text` baru, hanya dipakai label nav aktif.*
 - [x] **4.3 Perbaikan Bug Final (Bug Fixing):** Bersihkan warning konsol, `console.log` sisa, unused imports, dan pastikan `npm run build` sukses tanpa error TypeScript.
   * *DoD: build produksi sukses dan konsol browser bersih.*
   * *Checkpoint & DoD Stage 4: semua fitur berjalan mulus, bebas bug, tampilan profesional.*

@@ -23,10 +23,13 @@ export function BottomNav() {
               href={href}
               className={cn(
                 "flex flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
-                active ? "text-accent" : "text-text-muted hover:text-text"
+                active ? "text-accent-text" : "text-text-muted hover:text-text"
               )}
             >
-              <Icon className="size-5" strokeWidth={active ? 2.4 : 1.9} />
+              <Icon
+                className={cn("size-5", active && "text-accent")}
+                strokeWidth={active ? 2.4 : 1.9}
+              />
               {label}
             </Link>
           );

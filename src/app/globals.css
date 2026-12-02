@@ -7,6 +7,7 @@
   --surface-2: #1C1C21;
   --accent: #E11D2E;
   --accent-hover: #F0353F;
+  --accent-text: #FF5A64;
   --gold: #F5B942;
   --text: #F5F5F7;
   --text-muted: #9A9AA3;
@@ -25,6 +26,7 @@
   --color-surface-2: var(--surface-2);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
   --color-gold: var(--gold);
   --color-text: var(--text);
   --color-text-muted: var(--text-muted);
