@@ -12,6 +12,20 @@ import { PosterSkeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { GENRES } from "@/lib/mock";
 
+function emptyDescription(query: string, genre: string) {
+  const term = query.trim();
+  if (term && genre !== "Semua") {
+    return `Tidak ada judul yang cocok dengan "${term}" di genre ${genre}.`;
+  }
+  if (term) {
+    return `Tidak ada judul yang cocok dengan "${term}". Coba kata kunci lain.`;
+  }
+  if (genre !== "Semua") {
+    return `Belum ada judul di genre ${genre}.`;
+  }
+  return "Belum ada judul yang bisa ditampilkan saat ini. Coba lagi nanti.";
+}
+
 export default function SearchPage() {
   const [query, setQuery] = React.useState("");
   const [genre, setGenre] = React.useState<string>("Semua");
@@ -121,18 +135,20 @@ export default function SearchPage() {
           <EmptyState
             icon={SearchX}
             title="Tidak ada hasil"
-            description={`Tidak ada judul yang cocok dengan "${query.trim() || genre}". Coba kata kunci lain atau hapus filter.`}
+            description={emptyDescription(query, genre)}
             action={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setQuery("");
-                  setGenre("Semua");
-                }}
-              >
-                Hapus filter
-              </Button>
+              hasFilters ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("");
+                    setGenre("Semua");
+                  }}
+                >
+                  Hapus filter
+                </Button>
+              ) : undefined
             }
           />
         )}
