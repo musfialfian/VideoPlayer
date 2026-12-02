@@ -85,4 +85,5 @@ data/               SQLite + unggahan lokal (git-ignored)
 
 - Tidak ada akun penonton; progres tontonan tersimpan per perangkat.
 - Hanya unggah konten yang Anda miliki atau berlisensi.
+- Backup database, media, dan ambang biaya: [`docs/OPS.md`](docs/OPS.md).
 - Rencana pengembangan lanjutan: [`docs/BACKLOG.md`](docs/BACKLOG.md).

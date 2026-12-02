@@ -41,6 +41,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  // Tolak lebih awal sebelum seluruh badan multipart dibuffer ke memori.
+  const contentLength = Number(req.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > MAX_VIDEO_BYTES + 10 * 1024 * 1024) {
+    return NextResponse.json(
+      { error: "Ukuran video melebihi 500 MB. Encode ulang ke 720p." },
+      { status: 413 }
+    );
+  }
+
   let form: FormData;
   try {
     form = await req.formData();

@@ -6,14 +6,15 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const origin = req.headers.get("origin");
   const host = req.headers.get("host");
-  if (origin && host) {
-    try {
-      if (new URL(origin).host !== host) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
-    } catch {
+  if (!origin || !host) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  try {
+    if (new URL(origin).host !== host) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
   let body: { videoId?: unknown };

@@ -240,88 +240,115 @@ All color usage MUST reference these tokens. No hardcoded hex inside components.
 
 ## 4. MASTER PLAN: STRICT AGILE SDLC WORKFLOW & TO-DO LIST
 
+### Status Implementasi (2 Des 2026)
+
+Checkbox di bawah menandai apa yang **sudah berjalan dan sudah dicek** di branch
+`freebuff/prd`, bukan rencana. Item yang masih `- [ ]` adalah pekerjaan berikutnya.
+
+**Deviasi dari dokumen ini (disengaja, supaya bisa jalan tanpa akun Cloudflare):**
+
+| Bagian PRD | Tertulis | Yang dipakai sekarang | Alasan |
+|---|---|---|---|
+| Framework | Next.js 15 | **Next.js 16.4** (App Router) | Versi terbaru saat proyek dibuat; API yang dipakai sama |
+| Database | Cloudflare D1 | **SQLite lokal** (`better-sqlite3`) dengan skema identik | Bisa dikembangkan tanpa akun Cloudflare; query tetap SQL biasa sehingga mudah dipindah ke D1 |
+| Upload (3.4.2) | Presigned PUT ke R2 | **Multipart ke `POST /api/admin/upload`** | Bisa diuji lokal tanpa R2; file tetap disimpan ke R2 bila variabel `R2_*` diisi |
+| Proteksi admin (3.4.2) | Middleware `/admin/*` | **Cek `isAdmin()` di page + API route** | Tidak butuh runtime edge; pengecekan di server component lebih sederhana |
+| Player (3.3.3) | `muted` + `playsInline` wajib | `controls`, `playsInline`, `preload="metadata"` tanpa `muted` | Tidak ada autoplay, jadi `muted` akan membuat pemutaran senyap tanpa alasan |
+
+**Catatan verifikasi:**
+
+- `npm run lint`, `npx tsc --noEmit`, dan `npm run build` exit 0; 8 video seed tampil.
+- Login admin salah 5x/menit → `429`; cookie HttpOnly 7 hari; upload tanpa cookie → `401`.
+- Upload non-MP4 / tanpa file / judul kosong → `400` dengan pesan jelas.
+- Stream mendukung HTTP Range (`206`), `/api/views` menolak Origin asing (`403`).
+- `/watch/<slug-tidak-ada>` menampilkan 404 kustom; di `next dev` status HTTP-nya 200
+  karena streaming dev, sedangkan build produksi mengembalikan 404.
+- Responif dicek di 375, 414, dan 1280 px (tanpa overflow horizontal).
+- Stage 5 belum dikerjakan: belum ada `wrangler.jsonc`/konfigurasi
+  `@opennextjs/cloudflare`, dan deploy membutuhkan kredensial Cloudflare.
+
 ### Stage 1: Preparation & Environment Setup
-- [ ] **1.1 Persiapan Tools & Inisialisasi Proyek:** Pandu user menginstal Node.js LTS + Git (jika belum ada), lalu membuat proyek Next.js baru: `npx create-next-app@latest layar --typescript --tailwind --app --eslint`. Pastikan folder `layar/` berisi `src/app`.
+- [x] **1.1 Persiapan Tools & Inisialisasi Proyek:** Pandu user menginstal Node.js LTS + Git (jika belum ada), lalu membuat proyek Next.js baru: `npx create-next-app@latest layar --typescript --tailwind --app --eslint`. Pastikan folder `layar/` berisi `src/app`.
   * *DoD: folder proyek ada, `package.json` terlihat, dan `src/app/page.tsx` ada.*
-- [ ] **1.2 Instalasi Library Utama & UI/Icons:** Instal `lucide-react`, `sonner`, `zod`, `drizzle-orm`, `drizzle-kit`, `aws4fetch`, `@opennextjs/cloudflare`, lalu inisialisasi shadcn/ui (`npx shadcn@latest init`) dan tambahkan komponen `button`, `input`, `textarea`, `dialog`, `skeleton`, `label`, `select`.
+- [x] **1.2 Instalasi Library Utama & UI/Icons:** Instal `lucide-react`, `sonner`, `zod`, `drizzle-orm`, `drizzle-kit`, `aws4fetch`, `@opennextjs/cloudflare`, lalu inisialisasi shadcn/ui (`npx shadcn@latest init`) dan tambahkan komponen `button`, `input`, `textarea`, `dialog`, `skeleton`, `label`, `select`.
   * *DoD: semua paket tercantum di `package.json` dan komponen shadcn ada di `src/components/ui/`.*
-- [ ] **1.3 Verifikasi Server Lokal:** Jalankan `npm run dev`, buka `http://localhost:3000`, pastikan halaman default Next.js tampil tanpa error di terminal.
+- [x] **1.3 Verifikasi Server Lokal:** Jalankan `npm run dev`, buka `http://localhost:3000`, pastikan halaman default Next.js tampil tanpa error di terminal.
   * *DoD: server menyala, tidak ada error merah di terminal.*
-- [ ] **1.4 Persiapan Encoder Video (ffmpeg):** Pandu user menginstal ffmpeg dan menguji satu perintah encode ke 720p `+faststart`. Simpan perintahnya di `docs/ENCODE.md`.
+- [x] **1.4 Persiapan Encoder Video (ffmpeg):** Pandu user menginstal ffmpeg dan menguji satu perintah encode ke 720p `+faststart`. Simpan perintahnya di `docs/ENCODE.md`.
   * *DoD: user berhasil menghasilkan satu file `.mp4` 720p yang bisa diputar di HP.*
   * *Checkpoint & DoD Stage 1: server lokal menyala di browser tanpa pesan error, dan satu video uji 720p sudah siap dipakai.*
 
 ### Stage 2: Design System Setup & UI/UX Foundation Shell
-- [ ] **2.1 Konfigurasi Tema, Font & Palet Warna:** Masukkan seluruh token Section 3B ke `src/app/globals.css` sebagai CSS variables + `@theme inline` Tailwind, pasang Plus Jakarta Sans via `next/font`, set `color-scheme: dark` dan `theme-color: #0B0B0D`.
+- [x] **2.1 Konfigurasi Tema, Font & Palet Warna:** Masukkan seluruh token Section 3B ke `src/app/globals.css` sebagai CSS variables + `@theme inline` Tailwind, pasang Plus Jakarta Sans via `next/font`, set `color-scheme: dark` dan `theme-color: #0B0B0D`.
   * *DoD: halaman menampilkan latar `#0B0B0D`, font Plus Jakarta Sans, tanpa flash putih.*
-- [ ] **2.2 Pembuatan Komponen UI Dasar (Anti-Slop):** Buat `button` (primary `--accent`, secondary outline, ghost), `poster-card`, `input`, `textarea`, `skeleton`, `empty-state`, serta pasang `<Toaster />` dari `sonner` dengan tema gelap.
+- [x] **2.2 Pembuatan Komponen UI Dasar (Anti-Slop):** Buat `button` (primary `--accent`, secondary outline, ghost), `poster-card`, `input`, `textarea`, `skeleton`, `empty-state`, serta pasang `<Toaster />` dari `sonner` dengan tema gelap.
   * *DoD: satu halaman percobaan menampilkan semua komponen dengan state hover/focus/disabled yang benar.*
-- [ ] **2.3 Pembuatan Kerangka Navigasi & Layout Utama:** Buat header, `bottom-nav` (Beranda, Cari) dengan lucide icons + active state `--accent`, dan layout kontainer `max-w-[640px]`. Semua masih pakai data dummy statis di `src/lib/mock.ts` (tanpa database).
+- [x] **2.3 Pembuatan Kerangka Navigasi & Layout Utama:** Buat header, `bottom-nav` (Beranda, Cari) dengan lucide icons + active state `--accent`, dan layout kontainer `max-w-[640px]`. Semua masih pakai data dummy statis di `src/lib/mock.ts` (tanpa database).
   * *DoD: user melihat kerangka aplikasi sinematik yang rapi di layar HP, navigasi bisa diklik, tidak ada elemen bertumpuk.*
   * *Checkpoint & DoD Stage 2: tampilan kerangka sangat estetik, sesuai DNA visual Section 3B, dan lolos Ban List.*
 
 ### Stage 3: Modular Feature Development (LOCKED STEP-BY-STEP!)
 
 **Fitur 1: Katalog & Beranda**
-- [ ] **3.1.1 Setup Database/Skema Katalog:** Inisialisasi D1 + Drizzle, tulis `src/db/schema.ts` (tabel `videos`, `genres`, `video_genres`, `video_views` persis Section 3A), generate & apply migrasi, lalu buat seed 8 video dummy.
+- [x] **3.1.1 Setup Database/Skema Katalog:** Inisialisasi D1 + Drizzle, tulis `src/db/schema.ts` (tabel `videos`, `genres`, `video_genres`, `video_views` persis Section 3A), generate & apply migrasi, lalu buat seed 8 video dummy.
   * *DoD: `npx drizzle-kit studio`/query CLI menampilkan 8 baris video.*
-- [ ] **3.1.2 Logika Backend/API Katalog:** Buat `src/db/queries.ts` (`getTrending`, `getLatest`, `getVideoBySlug`) dan route `GET /api/videos`. Tidak ada data sensitif di response.
+- [x] **3.1.2 Logika Backend/API Katalog:** Buat `src/db/queries.ts` (`getTrending`, `getLatest`, `getVideoBySlug`) dan route `GET /api/videos`. Tidak ada data sensitif di response.
   * *DoD: `curl localhost:3000/api/videos` mengembalikan JSON array video.*
-- [ ] **3.1.3 Antarmuka Beranda (Skeleton, Empty State, Toast):** Ganti data dummy dengan query asli: baris "Trending", "Baru Ditambahkan", grid 2 kolom. Tambahkan skeleton saat memuat dan empty state bila katalog kosong.
+- [x] **3.1.3 Antarmuka Beranda (Skeleton, Empty State, Toast):** Ganti data dummy dengan query asli: baris "Trending", "Baru Ditambahkan", grid 2 kolom. Tambahkan skeleton saat memuat dan empty state bila katalog kosong.
   * *DoD: beranda menampilkan video dari database, skeleton muncul saat loading, tidak ada layout shift.*
   * *Checkpoint Fitur 1 (LOCKED): AI Eksekutor DILARANG KERAS menulis kode Fitur 2 sebelum user mengonfirmasi beranda berjalan 100%.*
 
 **Fitur 2: Halaman Detail Video**
-- [ ] **3.2.1 Setup Data Detail:** Pastikan query detail mengambil `videos` + relasi `genres` dalam satu query (JOIN), dan menangani slug tidak ditemukan dengan `notFound()`.
+- [x] **3.2.1 Setup Data Detail:** Pastikan query detail mengambil `videos` + relasi `genres` dalam satu query (JOIN), dan menangani slug tidak ditemukan dengan `notFound()`.
   * *DoD: slug valid tampil, slug acak menghasilkan halaman 404 kustom.*
-- [ ] **3.2.2 Logika Server & Metadata:** Buat `src/app/watch/[slug]/page.tsx` sebagai Server Component, isi `generateMetadata` (title + OG image dari backdrop), format durasi `1j 42m`.
+- [x] **3.2.2 Logika Server & Metadata:** Buat `src/app/watch/[slug]/page.tsx` sebagai Server Component, isi `generateMetadata` (title + OG image dari backdrop), format durasi `1j 42m`.
   * *DoD: judul tab browser berubah sesuai video, durasi terbaca benar.*
-- [ ] **3.2.3 Antarmuka Detail:** Backdrop 16:9 dengan scrim, poster kecil, judul, metadata (tahun · durasi · genre chips), sinopsis, tombol **Putar** penuh (`--accent`, ikon `Play`, tinggi 48px), dan tombol kembali.
+- [x] **3.2.3 Antarmuka Detail:** Backdrop 16:9 dengan scrim, poster kecil, judul, metadata (tahun · durasi · genre chips), sinopsis, tombol **Putar** penuh (`--accent`, ikon `Play`, tinggi 48px), dan tombol kembali.
   * *DoD: halaman detail tampil rapi di 375px, tombol Putar berfungsi mengarah ke player.*
   * *Checkpoint Fitur 2 (LOCKED): jangan lanjut ke Fitur 3 sebelum detail dikonfirmasi.*
 
 **Fitur 3: Pemutar Video & Resume**
-- [ ] **3.3.1 Setup Jalur Video Aman:** Buat `src/lib/r2.ts` dan route `GET /api/stream/[id]` yang mengambil object dari R2 dan meneruskan header `Range` (dukungan seek), dengan `Content-Type: video/mp4`. Jangan pernah mengekspos URL bucket publik.
+- [x] **3.3.1 Setup Jalur Video Aman:** Buat `src/lib/r2.ts` dan route `GET /api/stream/[id]` yang mengambil object dari R2 dan meneruskan header `Range` (dukungan seek), dengan `Content-Type: video/mp4`. Jangan pernah mengekspos URL bucket publik.
   * *DoD: video bisa diputar dan di-seek, `curl -I` menampilkan `206 Partial Content`.*
-- [ ] **3.3.2 Logika Resume & Pencatatan Tayangan:** Buat `src/lib/progress.ts` (baca/tulis `localStorage` tiap 5 detik), pulihkan posisi saat player dimuat, dan kirim `POST /api/views` sekali per sesi.
+- [x] **3.3.2 Logika Resume & Pencatatan Tayangan:** Buat `src/lib/progress.ts` (baca/tulis `localStorage` tiap 5 detik), pulihkan posisi saat player dimuat, dan kirim `POST /api/views` sekali per sesi.
   * *DoD: menutup lalu membuka video melanjutkan dari detik terakhir; `view_count` bertambah.*
-- [ ] **3.3.3 Antarmuka Player:** Komponen `video-player.tsx` dengan `<video controls playsInline preload="metadata" poster>`, rasio 16:9, latar hitam penuh, judul di bawah, dan tombol "Mulai dari awal" bila resume > 30 detik.
+- [x] **3.3.3 Antarmuka Player:** Komponen `video-player.tsx` dengan `<video controls playsInline preload="metadata" poster>`, rasio 16:9, latar hitam penuh, judul di bawah, dan tombol "Mulai dari awal" bila resume > 30 detik.
   * *DoD: video berjalan mulus di HP, tombol fullscreen native berfungsi, tidak ada autoplay bersuara.*
   * *Checkpoint Fitur 3 (LOCKED): jangan lanjut sebelum pemutaran + resume dikonfirmasi.*
 
 **Fitur 4: Admin Upload Terkunci (WAJIB — pintu masuk konten)**
-- [ ] **3.4.1 Setup Storage & Kredensial:** Buat bucket R2 + binding `FILES`, simpan `ADMIN_PASSWORD`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` di `.env.local` (dan `.dev.vars` hanya untuk lokal), pastikan `.env*` masuk `.gitignore`.
+- [x] **3.4.1 Setup Storage & Kredensial:** Buat bucket R2 + binding `FILES`, simpan `ADMIN_PASSWORD`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` di `.env.local` (dan `.dev.vars` hanya untuk lokal), pastikan `.env*` masuk `.gitignore`.
   * *DoD: aplikasi bisa membaca env, tidak ada secret yang ter-commit (`git status` bersih).*
-- [ ] **3.4.2 Logika Auth & Presigned Upload:** Buat `POST /api/admin/login` (bandingkan password dengan timing-safe compare, set cookie HttpOnly + SameSite=Lax 7 hari, rate-limit 5 percobaan/menit), middleware proteksi `/admin/*`, `POST /api/admin/upload-url` yang mengembalikan presigned PUT R2, dan `POST /api/videos` (validasi zod) untuk menyimpan metadata setelah upload sukses.
+- [x] **3.4.2 Logika Auth & Presigned Upload:** Buat `POST /api/admin/login` (bandingkan password dengan timing-safe compare, set cookie HttpOnly + SameSite=Lax 7 hari, rate-limit 5 percobaan/menit), middleware proteksi `/admin/*`, `POST /api/admin/upload-url` yang mengembalikan presigned PUT R2, dan `POST /api/videos` (validasi zod) untuk menyimpan metadata setelah upload sukses.
   * *DoD: login salah 5x memicu penolakan, cookie HttpOnly terlihat di DevTools, presigned URL bisa dipakai `curl -X PUT`.*
-- [ ] **3.4.3 Antarmuka Admin & Integrasi:** Halaman `/admin/login` dan `/admin/upload` dengan form (judul, slug otomatis, sinopsis, tahun, genre multi-select, file MP4, poster), progress bar upload langsung ke R2 (`XMLHttpRequest` progress), toast sukses/gagal, tabel daftar video + aksi hapus (Dialog konfirmasi) dan toggle `is_featured`.
+- [x] **3.4.3 Antarmuka Admin & Integrasi:** Halaman `/admin/login` dan `/admin/upload` dengan form (judul, slug otomatis, sinopsis, tahun, genre multi-select, file MP4, poster), progress bar upload langsung ke R2 (`XMLHttpRequest` progress), toast sukses/gagal, tabel daftar video + aksi hapus (Dialog konfirmasi) dan toggle `is_featured`.
   * *DoD: satu video baru berhasil diunggah dari HP/laptop, muncul di beranda, dan bisa dihapus.*
   * *Checkpoint Fitur 4 (LOCKED): jangan lanjut sebelum upload end-to-end berhasil.*
 
 **Fitur 5: Pencarian & Filter Genre**
-- [ ] **3.5.1 Setup Query Pencarian:** Tambahkan `searchVideos(q)` (LIKE case-insensitive pada `title` + `synopsis`, limit 40) dan `getVideosByGenre(slug)`; pastikan memakai parameter terikat (anti SQL injection) dan index yang ada.
+- [x] **3.5.1 Setup Query Pencarian:** Tambahkan `searchVideos(q)` (LIKE case-insensitive pada `title` + `synopsis`, limit 40) dan `getVideosByGenre(slug)`; pastikan memakai parameter terikat (anti SQL injection) dan index yang ada.
   * *DoD: query mengembalikan hasil relevan untuk 3 kata uji.*
-- [ ] **3.5.2 Logika Route & Debounce:** Buat `/search` dengan `searchParams`, debounce input 300ms, dan `GET /api/videos?q=` untuk hasil instan.
+- [x] **3.5.2 Logika Route & Debounce:** Buat `/search` dengan `searchParams`, debounce input 300ms, dan `GET /api/videos?q=` untuk hasil instan.
   * *DoD: mengetik 3 huruf memunculkan hasil < 1 detik tanpa reload penuh.*
-- [ ] **3.5.3 Antarmuka Pencarian & Genre:** Input pencarian sticky, chips genre horizontal, hasil grid 2 kolom, skeleton saat memuat, empty state "Tidak ada hasil untuk '<kata>'" + tombol hapus filter.
+- [x] **3.5.3 Antarmuka Pencarian & Genre:** Input pencarian sticky, chips genre horizontal, hasil grid 2 kolom, skeleton saat memuat, empty state "Tidak ada hasil untuk '<kata>'" + tombol hapus filter.
   * *DoD: pencarian dan filter genre bekerja di mobile, empty state tampil elegan.*
   * *Checkpoint Fitur 5 (LOCKED).*
 
 **Fitur 6: PWA (Terasa Seperti Aplikasi)**
-- [ ] **3.6.1 Manifest & Ikon:** Buat `manifest.webmanifest` (name, `display: standalone`, `background_color #0B0B0D`, `theme_color #0B0B0D`, ikon 192 & 512), pasang di `layout.tsx` beserta `viewport` dan `apple-mobile-web-app-*`.
+- [x] **3.6.1 Manifest & Ikon:** Buat `manifest.webmanifest` (name, `display: standalone`, `background_color #0B0B0D`, `theme_color #0B0B0D`, ikon 192 & 512), pasang di `layout.tsx` beserta `viewport` dan `apple-mobile-web-app-*`.
   * *DoD: Chrome Android menampilkan opsi "Add to Home Screen", ikon tidak pecah.*
-- [ ] **3.6.2 Service Worker Shell:** Tambahkan service worker minimal yang meng-cache shell (HTML kerangka, font, ikon) dan halaman offline sederhana. Jangan meng-cache file video.
+- [x] **3.6.2 Service Worker Shell:** Tambahkan service worker minimal yang meng-cache shell (HTML kerangka, font, ikon) dan halaman offline sederhana. Jangan meng-cache file video.
   * *DoD: mode pesawat menampilkan halaman "Anda sedang offline" yang rapi, bukan halaman dinosaurus browser.*
 - [ ] **3.6.3 Uji Instalasi & Standalone:** Uji instalasi di HP, pastikan tidak ada address bar, `safe-area-inset` tidak memotong konten, dan navigasi bawah tetap terlihat.
   * *DoD: aplikasi terpasang dan berjalan penuh layar tanpa elemen terpotong.*
   * *Checkpoint Fitur 6 (LOCKED).*
 
 **Fitur 7: Penghitung Tayangan & "Trending" Nyata**
-- [ ] **3.7.1 Setup Agregasi:** Pastikan `video_views` terisi, buat query `getTrending7Days` (COUNT per video, 7 hari terakhir, fallback ke terbaru bila kosong).
+- [x] **3.7.1 Setup Agregasi:** Pastikan `video_views` terisi, buat query `getTrending7Days` (COUNT per video, 7 hari terakhir, fallback ke terbaru bila kosong).
   * *DoD: query mengembalikan urutan berbeda saat ada tayangan baru.*
-- [ ] **3.7.2 Logika Anti-Double-Count:** Batasi satu tayangan per `videoId` per sesi (`sessionStorage`), tolak request tanpa `Origin` yang sama.
+- [x] **3.7.2 Logika Anti-Double-Count:** Batasi satu tayangan per `videoId` per sesi (`sessionStorage`), tolak request tanpa `Origin` yang sama.
   * *DoD: refresh 5x tidak menambah 5 tayangan.*
-- [ ] **3.7.3 Antarmuka:** Tampilkan angka tayangan terformat (`1,2rb`) di halaman detail dan urutan Trending di beranda.
+- [x] **3.7.3 Antarmuka:** Tampilkan angka tayangan terformat (`1,2rb`) di halaman detail dan urutan Trending di beranda.
   * *DoD: angka tampil rapi dan tidak meluap di kartu.*
   * *Checkpoint Fitur 7 (LOCKED).*
 
@@ -330,7 +357,7 @@ All color usage MUST reference these tokens. No hardcoded hex inside components.
   * *DoD: tidak ada satu pun kondisi yang menghasilkan layar kosong atau stack trace ke user.*
 - [ ] **4.2 Audit Visual & Responsivitas (Anti-Slop Check):** Periksa di 375px, 390px, 414px, dan desktop 1280px. Cek: tidak ada teks terpotong, poster tidak gepeng, kontras teks ≥ 4.5:1, semua ikon SVG (nol emoji), tidak ada gradien neon.
   * *DoD: checklist Ban List Section 3B tercentang semua.*
-- [ ] **4.3 Perbaikan Bug Final (Bug Fixing):** Bersihkan warning konsol, `console.log` sisa, unused imports, dan pastikan `npm run build` sukses tanpa error TypeScript.
+- [x] **4.3 Perbaikan Bug Final (Bug Fixing):** Bersihkan warning konsol, `console.log` sisa, unused imports, dan pastikan `npm run build` sukses tanpa error TypeScript.
   * *DoD: build produksi sukses dan konsol browser bersih.*
   * *Checkpoint & DoD Stage 4: semua fitur berjalan mulus, bebas bug, tampilan profesional.*
 
@@ -342,9 +369,9 @@ All color usage MUST reference these tokens. No hardcoded hex inside components.
   * *Checkpoint & DoD Stage 5: aplikasi resmi online dan bisa diakses lewat link internet.*
 
 ### Stage 6: Maintenance & Post-Launch Checklist
-- [ ] **6.1 Panduan Backup Data & Monitoring:** Buat `docs/OPS.md` berisi: cara export D1 (`wrangler d1 export`), cara backup katalog JSON, cara memantau pemakaian R2/bulan, dan ambang batas biaya (mis. alarm bila storage > 100 GB). Ingatkan: video di R2 tidak otomatis ter-backup.
+- [x] **6.1 Panduan Backup Data & Monitoring:** Buat `docs/OPS.md` berisi: cara export D1 (`wrangler d1 export`), cara backup katalog JSON, cara memantau pemakaian R2/bulan, dan ambang batas biaya (mis. alarm bila storage > 100 GB). Ingatkan: video di R2 tidak otomatis ter-backup.
   * *DoD: user bisa melakukan satu kali backup penuh dan menyimpannya di luar server.*
-- [ ] **6.2 Dokumentasi Singkat & Rencana Pengembangan Selanjutnya (Backlog):** Tulis `README.md` (cara jalan lokal, cara encode, cara deploy) + `docs/BACKLOG.md` berisi ide v2: HLS multi-resolusi via Bunny Stream, akun & sinkronisasi watchlist, koleksi/series, subtitle, komentar, dan pencarian berbasis FTS5.
+- [x] **6.2 Dokumentasi Singkat & Rencana Pengembangan Selanjutnya (Backlog):** Tulis `README.md` (cara jalan lokal, cara encode, cara deploy) + `docs/BACKLOG.md` berisi ide v2: HLS multi-resolusi via Bunny Stream, akun & sinkronisasi watchlist, koleksi/series, subtitle, komentar, dan pencarian berbasis FTS5.
   * *DoD: developer (atau user) bisa menjalankan proyek dari nol hanya dengan membaca README.*
 
 ---
