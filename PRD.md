@@ -263,7 +263,16 @@ Checkbox di bawah menandai apa yang **sudah berjalan dan sudah dicek** di branch
 - Stream mendukung HTTP Range (`206`), `/api/views` menolak Origin asing (`403`).
 - `/watch/<slug-tidak-ada>` menampilkan 404 kustom; di `next dev` status HTTP-nya 200
   karena streaming dev, sedangkan build produksi mengembalikan 404.
-- Responif dicek di 375, 414, dan 1280 px (tanpa overflow horizontal).
+- Responif dicek di 375, 390, 414, dan 1280 px (tanpa overflow horizontal).
+- Katalog kosong diuji dengan DB terpisah (0 video, 0 genre): beranda dan pencarian
+  menampilkan empty state, tanpa layar putih.
+- Upload 501 MB → `413`; multipart ber-`Content-Length` 600 MB ditolak dari header
+  sebelum body dibuffer ke memori.
+- Slow 3G (400 kbps, RTT 400 ms): TTFB ±0,5 dtk dan load ±6 dtk; skeleton tampil saat
+  pindah route, pemutar mencapai `readyState 3`, konsol bersih.
+- Resume video yang sudah dihapus → halaman 404 kustom; stream yang gagal dimuat →
+  toast "Video gagal dimuat…" tanpa error boundary.
+- Audit kontras 4.2: label nav aktif gagal (±3,6:1); teks lain lolos ≥4,5:1.
 - Stage 5 belum dikerjakan: belum ada `wrangler.jsonc`/konfigurasi
   `@opennextjs/cloudflare`, dan deploy membutuhkan kredensial Cloudflare.
 
@@ -353,10 +362,13 @@ Checkbox di bawah menandai apa yang **sudah berjalan dan sudah dicek** di branch
   * *Checkpoint Fitur 7 (LOCKED).*
 
 ### Stage 4: Comprehensive Testing, UI Polish & Quality Assurance (QA)
-- [ ] **4.1 Uji Coba End-to-End & Skenario Error (Edge Cases):** Uji: katalog kosong, slug tidak ada, video gagal dimuat (R2 error), upload file > 500 MB, upload bukan MP4, password salah, koneksi lambat (throttle 3G), dan resume pada video yang sudah dihapus. Semua error wajib tampil via toast/empty state, bukan layar putih.
+- [x] **4.1 Uji Coba End-to-End & Skenario Error (Edge Cases):** Uji: katalog kosong, slug tidak ada, video gagal dimuat (R2 error), upload file > 500 MB, upload bukan MP4, password salah, koneksi lambat (throttle 3G), dan resume pada video yang sudah dihapus. Semua error wajib tampil via toast/empty state, bukan layar putih.
   * *DoD: tidak ada satu pun kondisi yang menghasilkan layar kosong atau stack trace ke user.*
 - [ ] **4.2 Audit Visual & Responsivitas (Anti-Slop Check):** Periksa di 375px, 390px, 414px, dan desktop 1280px. Cek: tidak ada teks terpotong, poster tidak gepeng, kontras teks ≥ 4.5:1, semua ikon SVG (nol emoji), tidak ada gradien neon.
   * *DoD: checklist Ban List Section 3B tercentang semua.*
+  * *Belum lolos (2 Des 2026): kontras label nav aktif ("Beranda"/"Cari") — `text-accent`
+    11 px di atas `bg-surface-2/95` ±3,6:1, di bawah 4,5:1. Item lain lolos: 375/390/414/1280
+    tanpa overflow atau teks terpotong, poster tetap 2:3, nol emoji, nol gradien.*
 - [x] **4.3 Perbaikan Bug Final (Bug Fixing):** Bersihkan warning konsol, `console.log` sisa, unused imports, dan pastikan `npm run build` sukses tanpa error TypeScript.
   * *DoD: build produksi sukses dan konsol browser bersih.*
   * *Checkpoint & DoD Stage 4: semua fitur berjalan mulus, bebas bug, tampilan profesional.*
