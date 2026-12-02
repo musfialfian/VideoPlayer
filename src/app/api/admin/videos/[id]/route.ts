@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db } from "@/db/client";
+import { getDb } from "@/db/client";
 import { videos, videoGenres } from "@/db/schema";
 import { updateVideo } from "@/db/queries";
+import { isAdminRequest } from "@/lib/admin";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -12,20 +13,8 @@ export async function PATCH(
   req: NextRequest,
   { params }: RouteParams,
 ): Promise<NextResponse> {
-  const adminSecret =
-    req.headers.get("x-admin-secret") ??
-    req.nextUrl.searchParams.get("admin_secret") ??
-    "";
-
-  if (process.env.ADMIN_SECRET) {
-    if (adminSecret !== process.env.ADMIN_SECRET) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  } else if (
-    req.headers.get("x-forwarded-for")?.trim() !== "127.0.0.1" &&
-    !req.nextUrl.hostname?.endsWith(".local")
-  ) {
-    return NextResponse.json({ error: "Admin not enabled" }, { status: 403 });
+  if (!(await isAdminRequest(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { id } = await params;
@@ -34,6 +23,7 @@ export async function PATCH(
     return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
   }
 
+  const db = await getDb();
   const existing = await db
     .select({ id: videos.id, slug: videos.slug })
     .from(videos)
@@ -44,7 +34,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Film tidak ditemukan" }, { status: 404 });
   }
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
   const patch: Parameters<typeof updateVideo>[1] = {};
 
@@ -70,20 +60,8 @@ export async function DELETE(
   req: NextRequest,
   { params }: RouteParams,
 ): Promise<NextResponse> {
-  const adminSecret =
-    req.headers.get("x-admin-secret") ??
-    req.nextUrl.searchParams.get("admin_secret") ??
-    "";
-
-  if (process.env.ADMIN_SECRET) {
-    if (adminSecret !== process.env.ADMIN_SECRET) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  } else if (
-    req.headers.get("x-forwarded-for")?.trim() !== "127.0.0.1" &&
-    !req.nextUrl.hostname?.endsWith(".local")
-  ) {
-    return NextResponse.json({ error: "Admin not enabled" }, { status: 403 });
+  if (!(await isAdminRequest(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const { id } = await params;
@@ -92,6 +70,7 @@ export async function DELETE(
     return NextResponse.json({ error: "ID tidak valid" }, { status: 400 });
   }
 
+  const db = await getDb();
   await db.delete(videoGenres).where(eq(videoGenres.videoId, numericId));
   await db.delete(videos).where(eq(videos.id, numericId));
 

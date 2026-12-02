@@ -1,26 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { History, Play } from "lucide-react";
 import { PosterArt } from "@/components/poster-art";
 import {
+  EMPTY_PLAYBACK,
   formatClock,
-  listContinueWatching,
+  getContinueWatchingSnapshot,
   playbackPercent,
-  type PlaybackEntry,
+  subscribePlayback,
 } from "@/lib/playback";
 
 /**
- * Baris "Lanjut Nonton" di Beranda. Datanya dari localStorage, jadi baru bisa
- * dibaca setelah komponen ter-mount — sebelum itu tidak ada yang dirender.
+ * Baris "Lanjut Nonton" di Beranda. Datanya dari localStorage; snapshot kosong
+ * dipakai saat render server, lalu diganti data perangkat setelah hidrasi.
  */
 export function ContinueWatching() {
-  const [entries, setEntries] = useState<PlaybackEntry[]>([]);
-
-  useEffect(() => {
-    setEntries(listContinueWatching(8));
-  }, []);
+  const entries = useSyncExternalStore(
+    subscribePlayback,
+    getContinueWatchingSnapshot,
+    () => EMPTY_PLAYBACK,
+  );
 
   if (entries.length === 0) return null;
 
@@ -44,7 +45,7 @@ export function ContinueWatching() {
             <Link
               key={entry.slug}
               href={`/watch/${entry.slug}`}
-              className="group w-[124px] shrink-0 snap-start focus-visible:outline-none"
+              className="group w-[124px] shrink-0 snap-start"
             >
               <div className="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface shadow-card">
                 <PosterArt seed={entry.slug} title={entry.title} />

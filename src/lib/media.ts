@@ -1,23 +1,12 @@
-import { statSync } from "node:fs";
-import { join, normalize, sep } from "node:path";
+import { getEnv } from "./cloudflare";
 
 /**
- * Penyimpanan berkas video.
+ * Penyimpanan berkas video di R2 (binding `FILES`).
  *
- * Di lokal, `video_key` dipetakan ke berkas di dalam `.data/media` dengan
- * struktur folder yang sama seperti objek R2 (`demo/sample.mp4`). Di Stage 5
- * kunci yang sama menunjuk objek di bucket R2, dan berkas dilayani lewat
- * `R2_PUBLIC_BASE_URL` atau binding R2 pada Worker.
+ * `video_key` adalah kunci objek, dengan struktur folder yang sama seperti
+ * dulu di disk (`demo/sample.mp4`, `uploads/<uuid>.mp4`). Berkas dilayani
+ * lewat `GET /api/stream/[slug]`, yang mendukung HTTP Range.
  */
-
-export const MEDIA_DIR =
-  process.env.LAYAR_MEDIA_DIR ?? join(process.cwd(), ".data/media");
-
-/** Kalau diisi (mis. `https://media.layar.id`), berkas diambil langsung dari R2. */
-const R2_PUBLIC_BASE_URL = (process.env.R2_PUBLIC_BASE_URL ?? "").replace(
-  /\/+$/,
-  "",
-);
 
 /** Hanya kunci sederhana yang boleh: tanpa `..`, tanpa karakter aneh. */
 const SAFE_KEY = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
@@ -26,45 +15,83 @@ export function isSafeMediaKey(key: string): boolean {
   return SAFE_KEY.test(key) && !key.split("/").includes("..");
 }
 
-export function mediaPublicUrl(key: string): string | null {
-  if (!R2_PUBLIC_BASE_URL || !isSafeMediaKey(key)) return null;
+/**
+ * URL publik R2 opsional. Kalau `R2_PUBLIC_BASE_URL` di-set, stream dialihkan
+ * ke domain itu (mis. custom domain bucket) alih-alih membaca lewat binding.
+ */
+export async function mediaPublicUrl(key: string): Promise<string | null> {
+  if (!isSafeMediaKey(key)) return null;
+
+  const env = await getEnv().catch(() => null);
+  const base = (env?.R2_PUBLIC_BASE_URL ?? process.env.R2_PUBLIC_BASE_URL ?? "")
+    .replace(/\/+$/, "");
+
+  if (!base) return null;
+
   const encoded = key
     .split("/")
     .map((segment) => encodeURIComponent(segment))
     .join("/");
-  return `${R2_PUBLIC_BASE_URL}/${encoded}`;
+
+  return `${base}/${encoded}`;
 }
 
-/** Path absolut berkas lokal, atau null kalau kunci tidak aman. */
-export function resolveMediaPath(key: string): string | null {
+/** Ukuran objek video (byte), atau null kalau objek belum ada. */
+export async function mediaObjectSize(key: string): Promise<number | null> {
   if (!isSafeMediaKey(key)) return null;
 
-  const root = normalize(MEDIA_DIR);
-  const full = normalize(join(root, key));
-  if (!full.startsWith(root.endsWith(sep) ? root : root + sep)) return null;
+  const env = await getEnv().catch(() => null);
+  if (!env?.FILES) return null;
 
-  return full;
+  const head = await env.FILES.head(key).catch(() => null);
+  if (!head) return null;
+
+  return (head as { size?: number }).size ?? null;
 }
 
-/** Ukuran berkas dalam byte; null kalau belum ada di disk. */
-export function mediaFileSize(key: string): number | null {
-  const path = resolveMediaPath(key);
-  if (!path) return null;
+/** Ambil objek video; `range` memakai offset + panjang byte. */
+export async function getMediaObject(
+  key: string,
+  range?: { offset?: number; length?: number },
+) {
+  if (!isSafeMediaKey(key)) return null;
 
-  try {
-    const stats = statSync(path);
-    return stats.isFile() ? stats.size : null;
-  } catch {
-    return null;
+  const env = await getEnv();
+  if (!env.FILES) return null;
+
+  return env.FILES.get(key, range ? { range } : undefined);
+}
+
+/** Simpan berkas ke R2. Dipakai panel admin saat upload. */
+export async function putMediaObject(
+  key: string,
+  value: ReadableStream | ArrayBuffer | Uint8Array,
+) {
+  if (!isSafeMediaKey(key)) {
+    throw new Error("Kunci media tidak valid");
   }
+
+  const env = await getEnv();
+  if (!env.FILES) {
+    throw new Error("Binding R2 `FILES` belum tersedia");
+  }
+
+  await env.FILES.put(key, value, {
+    httpMetadata: { contentType: "video/mp4" },
+  });
 }
 
 /**
  * Dipakai server component untuk memutuskan apakah tombol putar aktif.
- * Di Stage 5, `R2_PUBLIC_BASE_URL` yang terisi sudah cukup.
+ * Kalau URL publik dikonfigurasi, objek dianggap ada tanpa HEAD ke R2.
  */
-export function isMediaAvailable(key: string | null): boolean {
+export async function isMediaAvailable(key: string | null): Promise<boolean> {
   if (!key) return false;
-  if (mediaPublicUrl(key)) return true;
-  return mediaFileSize(key) !== null;
+  if (await mediaPublicUrl(key)) return true;
+
+  const env = await getEnv().catch(() => null);
+  if (!env?.FILES) return false;
+
+  const head = await env.FILES.head(key).catch(() => null);
+  return head !== null;
 }

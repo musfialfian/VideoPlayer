@@ -1,35 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { AdminVideo } from "@/db/queries";
-
-import { Genres } from "@/components/admin/genres";
-import { VideoForm } from "@/components/admin/video-form";
-import { AdminVideoRow } from "@/components/admin/admin-video-row";
+import { useState } from "react";
+import type { AdminVideo } from "@/db/queries";
+import { VideoForm, type AdminFormState } from "@/components/admin/video-form";
 import { AdminVideos } from "@/components/admin/admin-videos";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 
 interface AdminPageContentProps {
   videos: AdminVideo[];
   genres: { id: number; name: string; slug: string }[];
+  adminSecret: string;
+  /** Dipanggil setelah mutasi berhasil supaya daftar diambil ulang dari server. */
+  onChanged: () => Promise<void>;
 }
 
-export function AdminPageContent({ videos, genres }: AdminPageContentProps) {
-  const [currentVideos, setCurrentVideos] = useState(videos);
-  const [showAdd, setShowAdd] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [formState, setFormState] = useState<{
-    title: string;
-    synopsis: string;
-    year: string;
-    durationSeconds: string;
-    rating: string;
-    genreIds: number[];
-    isFeatured: boolean;
-    status: string;
-    fileKey?: string;
-    fileName?: string;
-    existingVideo?: AdminVideo;
-  }>({
+function emptyForm(): AdminFormState {
+  return {
     title: "",
     synopsis: "",
     year: new Date().getFullYear().toString(),
@@ -38,21 +25,51 @@ export function AdminPageContent({ videos, genres }: AdminPageContentProps) {
     genreIds: [],
     isFeatured: false,
     status: "draft",
-  });
-  const [replaceId, setReplaceId] = useState<number | null>(null);
+  };
+}
+
+function slugify(text: string) {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 80) || "film"
+  );
+}
+
+function adminHeaders(adminSecret: string): HeadersInit {
+  return {
+    "Content-Type": "application/json",
+    ...(adminSecret ? { "x-admin-secret": adminSecret } : {}),
+  };
+}
+
+async function readError(res: Response) {
+  const data = (await res.json().catch(() => null)) as { error?: string } | null;
+  return data?.error ?? "Server tidak merespons dengan benar.";
+}
+
+export function AdminPageContent({
+  videos,
+  genres,
+  adminSecret,
+  onChanged,
+}: AdminPageContentProps) {
+  const { toast } = useToast();
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [highlightId, setHighlightId] = useState<number | null>(null);
+  const [formState, setFormState] = useState<AdminFormState>(emptyForm);
 
   function resetForm() {
-    setFormState({
-      title: "",
-      synopsis: "",
-      year: new Date().getFullYear().toString(),
-      durationSeconds: "",
-      rating: "",
-      genreIds: [],
-      isFeatured: false,
-      status: "draft",
-    });
-    setReplaceId(null);
+    setFormState(emptyForm());
+  }
+
+  function closeForm() {
+    resetForm();
+    setEditingId(null);
+    setShowForm(false);
   }
 
   function fillEdit(video: AdminVideo) {
@@ -62,135 +79,187 @@ export function AdminPageContent({ videos, genres }: AdminPageContentProps) {
       year: video.year.toString(),
       durationSeconds: Math.round((video.durationSeconds ?? 0) / 60).toString(),
       rating: video.rating.toString(),
-      genreIds: genres.filter((g) => video.genres.includes(g.name)).map((g) => g.id),
+      genreIds: genres
+        .filter((genre) => video.genres.includes(genre.name))
+        .map((genre) => genre.id),
       isFeatured: video.isFeatured,
       status: video.status,
       existingVideo: video,
     });
     setEditingId(video.id);
+    setShowForm(true);
   }
 
-  async function handleAddVideo(file: File | null, videoKey: string | null) {
-    const genreIds = formState.genreIds.length > 0 ? formState.genreIds : undefined;
+  async function saveVideo(file: File | null, videoKey: string | null) {
+    const year = parseInt(formState.year, 10) || new Date().getFullYear();
+    const minutes = parseInt(formState.durationSeconds, 10) || 0;
+    const rating = parseFloat(formState.rating) || 0;
 
-    if (editingId) {
-      // Mode edit: update metadata film yang ada via API.
+    if (editingId !== null) {
       const res = await fetch(`/api/admin/videos/${editingId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: adminHeaders(adminSecret),
         body: JSON.stringify({
           title: formState.title || formState.existingVideo?.title,
-          slug: slugify(formState.title || formState.existingVideo?.title || "film"),
+          slug: slugify(
+            formState.title || formState.existingVideo?.title || "film",
+          ),
           synopsis: formState.synopsis,
-          year: parseInt(formState.year, 10) || new Date().getFullYear(),
-          durationSeconds: parseInt(formState.durationSeconds, 10) * 60 || 0,
-          rating: parseFloat(formState.rating) || 0,
-          videoKey: file && videoKey ? videoKey : formState.existingVideo?.videoKey ?? null,
+          year,
+          durationSeconds: minutes * 60,
+          rating,
+          videoKey:
+            file && videoKey
+              ? videoKey
+              : (formState.existingVideo?.videoKey ?? null),
           status: formState.status,
           isFeatured: formState.isFeatured,
-          genreIds,
+          genreIds: formState.genreIds,
         }),
       });
+
       if (!res.ok) {
-        alert("Gagal menyimpan edit");
+        toast({
+          tone: "error",
+          title: "Gagal menyimpan perubahan",
+          description: await readError(res),
+        });
         return;
       }
-      setEditingId(null);
-      resetForm();
+
+      toast({ tone: "success", title: "Perubahan disimpan" });
+      closeForm();
+      await onChanged();
       return;
     }
 
-    // Mode tambah baru: upload file wajib.
     if (!file || !videoKey) {
-      alert("File video wajib diunggah untuk film baru");
+      toast({
+        tone: "error",
+        title: "Berkas video wajib diunggah",
+        description: "Pilih berkas MP4 untuk film baru.",
+      });
       return;
     }
 
     const res = await fetch("/api/admin/videos", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: adminHeaders(adminSecret),
       body: JSON.stringify({
         slug: slugify(formState.title || "film-baru"),
         title: formState.title || "Film baru",
         synopsis: formState.synopsis || "",
-        year: parseInt(formState.year, 10) || new Date().getFullYear(),
-        durationSeconds: parseInt(formState.durationSeconds, 10) * 60 || 0,
-        rating: parseFloat(formState.rating) || 0,
+        year,
+        durationSeconds: minutes * 60,
+        rating,
         videoKey,
-        genreIds,
+        genreIds: formState.genreIds.length > 0 ? formState.genreIds : undefined,
         isFeatured: formState.isFeatured,
         status: formState.status,
       }),
     });
 
     if (!res.ok) {
-      alert("Gagal menambah film");
+      toast({
+        tone: "error",
+        title: "Gagal menambah film",
+        description: await readError(res),
+      });
       return;
     }
 
-    const data = await res.json();
-    setReplaceId(data.id);
-    resetForm();
-    setShowAdd(false);
+    const data = (await res.json()) as { id?: number };
+    if (typeof data.id === "number") setHighlightId(data.id);
+
+    toast({ tone: "success", title: "Film ditambahkan" });
+    closeForm();
+    await onChanged();
   }
 
-  function slugify(text: string) {
-    return text
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 80) || "film";
+  async function togglePublish(video: AdminVideo) {
+    const nextStatus = video.status === "published" ? "draft" : "published";
+    const res = await fetch(`/api/admin/videos/${video.id}`, {
+      method: "PATCH",
+      headers: adminHeaders(adminSecret),
+      body: JSON.stringify({ status: nextStatus }),
+    });
+
+    if (!res.ok) {
+      toast({
+        tone: "error",
+        title: "Gagal mengubah status",
+        description: await readError(res),
+      });
+      return;
+    }
+
+    toast({
+      tone: "success",
+      title:
+        nextStatus === "published"
+          ? `"${video.title}" diterbitkan`
+          : `"${video.title}" disimpan sebagai draf`,
+    });
+    await onChanged();
+  }
+
+  async function removeVideo(video: AdminVideo) {
+    const res = await fetch(`/api/admin/videos/${video.id}`, {
+      method: "DELETE",
+      headers: adminHeaders(adminSecret),
+    });
+
+    if (!res.ok) {
+      toast({
+        tone: "error",
+        title: "Gagal menghapus film",
+        description: await readError(res),
+      });
+      return;
+    }
+
+    if (editingId === video.id) closeForm();
+    toast({ tone: "success", title: `"${video.title}" dihapus` });
+    await onChanged();
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <button
-          type="button"
+        <Button
+          variant={showForm ? "secondary" : "primary"}
           onClick={() => {
+            if (showForm) {
+              closeForm();
+              return;
+            }
             resetForm();
             setEditingId(null);
-            setShowAdd((v) => !v);
+            setShowForm(true);
           }}
-          className="inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition-[background-color,border-color,color,transform,opacity] duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 bg-accent text-white shadow-card hover:bg-accent-hover focus-visible:bg-accent-hover h-11 rounded-control px-4 text-sm"
         >
-          {showAdd ? "Batal" : "Tambah Film"}
-        </button>
+          {showForm ? "Batal" : "Tambah Film"}
+        </Button>
       </div>
 
-      {showAdd && (
+      {showForm ? (
         <VideoForm
           genres={genres}
           formState={formState}
           setFormState={setFormState}
-          onCancel={resetForm}
-          onSubmit={(file, videoKey) => handleAddVideo(file, videoKey)}
+          onCancel={closeForm}
+          onSubmit={saveVideo}
           isEditing={editingId !== null}
-          onStartEdit={() => {
-            if (currentVideos.length > 0) {
-              fillEdit(currentVideos[0]);
-            }
-          }}
+          adminSecret={adminSecret}
         />
-      )}
+      ) : null}
 
       <AdminVideos
-        videos={currentVideos}
-        replaceId={replaceId}
-        setReplaceId={setReplaceId}
-        onReplace={() => {
-          if (replaceId) {
-            const v = currentVideos.find((x) => x.id === replaceId);
-            if (v) setCurrentVideos(currentVideos.map((x) => (x.id === replaceId ? { ...x } : x)));
-          }
-        }}
+        videos={videos}
+        highlightId={highlightId}
         onEdit={fillEdit}
-        onDelete={async (id) => {
-          if (editingId === id) {
-            setEditingId(null);
-            resetForm();
-          }
-        }}
+        onDelete={removeVideo}
+        onTogglePublish={togglePublish}
       />
     </div>
   );

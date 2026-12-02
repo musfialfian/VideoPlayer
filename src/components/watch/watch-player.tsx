@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   LoaderCircle,
@@ -22,10 +23,10 @@ import {
   MIN_RESUME_SECONDS,
   clearPlayback,
   formatClock,
+  getPlaybackSnapshot,
   isResumable,
-  readPlayback,
   savePlayback,
-  type PlaybackEntry,
+  subscribePlayback,
 } from "@/lib/playback";
 import { formatDuration } from "@/lib/utils";
 
@@ -57,12 +58,14 @@ export function WatchPlayer({
   /** False kalau berkas video untuk judul ini belum tersedia. */
   playable: boolean;
 }) {
+  const router = useRouter();
   const shellRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const pendingSeekRef = useRef<number | null>(null);
   const lastSavedRef = useRef(0);
+  // Satu tab hanya mengirim satu tayangan; server tetap men-dedupe per 30 menit.
+  const countedRef = useRef(false);
 
-  const [resume, setResume] = useState<PlaybackEntry | null>(null);
   const [started, setStarted] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -73,11 +76,14 @@ export function WatchPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Progres hanya ada di perangkat, jadi dibaca setelah komponen ter-mount.
-  useEffect(() => {
-    const entry = readPlayback(slug);
-    if (isResumable(entry)) setResume(entry);
-  }, [slug]);
+  // Progres hanya ada di perangkat. Snapshot kosong dipakai saat render server,
+  // lalu diganti data perangkat setelah hidrasi.
+  const storedResume = useSyncExternalStore(
+    subscribePlayback,
+    () => getPlaybackSnapshot(slug),
+    () => null,
+  );
+  const resume = isResumable(storedResume) ? storedResume : null;
 
   useEffect(() => {
     if (!notice) return;
@@ -124,6 +130,23 @@ export function WatchPlayer({
       window.removeEventListener("pagehide", handler);
     };
   }, [persist]);
+
+  const reportView = useCallback(() => {
+    if (countedRef.current) return;
+    countedRef.current = true;
+
+    void fetch(`/api/views/${slug}`, { method: "POST" })
+      .then(async (res) => (res.ok ? res.json() : null))
+      .then((data: { counted?: boolean } | null) => {
+        // Angka di halaman Info berasal dari server; muat ulang hanya bila
+        // tayangan ini benar-benar menambah hitungan.
+        if (data?.counted) router.refresh();
+      })
+      .catch(() => {
+        // Jaringan putus: percobaan berikutnya (saat putar lagi) boleh mencatat.
+        countedRef.current = false;
+      });
+  }, [router, slug]);
 
   const start = useCallback(
     (from: number | null, scroll = false) => {
@@ -263,7 +286,10 @@ export function WatchPlayer({
                 setCurrentTime(element.currentTime);
                 persist();
               }}
-              onPlay={() => setPlaying(true)}
+              onPlay={() => {
+                setPlaying(true);
+                reportView();
+              }}
               onPause={() => {
                 setPlaying(false);
                 persist(true);
@@ -276,7 +302,6 @@ export function WatchPlayer({
               onEnded={() => {
                 setPlaying(false);
                 setBuffering(false);
-                setResume(null);
                 lastSavedRef.current = 0;
                 clearPlayback(slug);
               }}

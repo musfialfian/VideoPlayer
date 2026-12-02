@@ -1,32 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import { MEDIA_DIR, isSafeMediaKey } from "@/lib/media";
+import { isAdminRequest } from "@/lib/admin";
+import { isSafeMediaKey, putMediaObject } from "@/lib/media";
 
-/** Upload video dari panel admin ke penyimpanan lokal.
- * Nanti di Stage 5, kunci yang sama menunjuk objek R2 dan route stream
- * dialihkan ke `R2_PUBLIC_BASE_URL`.
+/**
+ * Upload video dari panel admin ke R2 (binding `FILES`).
+ * Kunci objek yang sama dipakai `GET /api/stream/[slug]` untuk melayani berkas.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  // Proteksi ringan (tanpa login): cek ADMIN_SECRET environment.
-  // Di development, set ADMIN_SECRET di `.env.local` atau pass via header
-  // `x-admin-secret` / query param `?admin_secret=...`.
-  const adminSecret =
-    req.headers.get("x-admin-secret") ??
-    req.nextUrl.searchParams.get("admin_secret") ??
-    "";
-
-  if (process.env.ADMIN_SECRET) {
-    if (adminSecret !== process.env.ADMIN_SECRET) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  } else if (
-    req.headers.get("x-forwarded-for")?.trim() !== "127.0.0.1" &&
-    !req.nextUrl.hostname?.endsWith(".local")
-  ) {
-    // Tanpa secret yang di-set, hanya izinkan localhost/localhost-name.
-    // (Di production nanti admin auth diganti Sign in with Freebuff.)
-    return NextResponse.json({ error: "Admin not enabled" }, { status: 403 });
+  if (!(await isAdminRequest(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const formData = await req.formData();
@@ -48,7 +30,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  // Video key unik dengan struktur folder seperti R2.
+  // Video key unik dengan struktur folder seperti objek R2.
   const uuid = crypto.randomUUID();
   const videoKey = `uploads/${uuid}.mp4`;
 
@@ -59,13 +41,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const targetDir = join(MEDIA_DIR, "uploads");
-  const targetPath = join(targetDir, `${uuid}.mp4`);
-
   try {
-    await mkdir(targetDir, { recursive: true });
-    const bytes = await file.arrayBuffer();
-    await writeFile(targetPath, Buffer.from(bytes));
+    await putMediaObject(videoKey, await file.arrayBuffer());
   } catch (err) {
     console.error("Upload failed:", err);
     return NextResponse.json(

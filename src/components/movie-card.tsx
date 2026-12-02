@@ -14,7 +14,7 @@ export function MovieCard({
   return (
     <Link
       href={`/watch/${video.slug}`}
-      className={cn("group block focus-visible:outline-none", className)}
+      className={cn("group block", className)}
     >
       <div className="relative aspect-[2/3] overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <PosterArt seed={video.slug} title={video.title} />

@@ -1,38 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminVideos, createVideo } from "@/db/queries";
-
-function checkAdmin(req: NextRequest): NextResponse | null {
-  const adminSecret =
-    req.headers.get("x-admin-secret") ??
-    req.nextUrl.searchParams.get("admin_secret") ??
-    "";
-
-  if (process.env.ADMIN_SECRET) {
-    if (adminSecret !== process.env.ADMIN_SECRET) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  } else if (
-    req.headers.get("x-forwarded-for")?.trim() !== "127.0.0.1" &&
-    !req.nextUrl.hostname?.endsWith(".local")
-  ) {
-    return NextResponse.json({ error: "Admin not enabled" }, { status: 403 });
-  }
-  return null;
-}
+import { isAdminRequest } from "@/lib/admin";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const denied = checkAdmin(req);
-  if (denied) return denied;
+  if (!(await isAdminRequest(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   const videos = await getAdminVideos();
   return NextResponse.json({ videos });
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  const denied = checkAdmin(req);
-  if (denied) return denied;
+  if (!(await isAdminRequest(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
 
   const data = {
     slug: body.slug as string,
@@ -57,4 +41,3 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const id = await createVideo(data);
   return NextResponse.json({ id, ok: true });
 }
-

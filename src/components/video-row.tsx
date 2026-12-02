@@ -19,7 +19,7 @@ export function VideoRow({
         {seeAllHref ? (
           <Link
             href={seeAllHref}
-            className="flex items-center gap-0.5 text-[12px] font-medium text-muted transition-colors hover:text-fg"
+            className="-my-3 -mr-1 flex items-center gap-0.5 py-3 pl-1 pr-2 text-[12px] font-medium text-muted transition-colors hover:text-fg"
           >
             Lihat semua
             <ChevronRight className="size-3.5" />

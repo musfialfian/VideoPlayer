@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { Clapperboard, Play, Plus, Star, Trash2 } from "lucide-react";
 import { AppHeader } from "@/components/app-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { PosterSkeleton, Skeleton } from "@/components/ui/skeleton";
@@ -39,8 +40,8 @@ export default function DesignSystemPage() {
       <div className="px-4 pt-5">
         <h1 className="text-xl font-extrabold tracking-tight">Design System</h1>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
-          Halaman uji komponen Stage 2. Semua state (hover, focus, disabled,
-          loading, empty) harus tampil benar di sini sebelum masuk Stage 3.
+          Halaman uji komponen. Semua state (hover, focus, disabled, loading,
+          empty) dipakai bersama oleh halaman publik dan panel admin.
         </p>
       </div>
 
@@ -171,13 +172,16 @@ export default function DesignSystemPage() {
           icon={Clapperboard}
           title="Belum ada video"
           description="Katalog masih kosong. Unggah video pertama lewat panel admin."
-          action={<a href="/admin" className="inline-flex items-center justify-center gap-2 h-9 rounded-control bg-accent text-white shadow-card transition-[background-color,border-color,color,transform,opacity] duration-150 select-none active:scale-[0.98] hover:bg-accent-hover focus-visible:bg-accent-hover px-3 text-xs font-semibold">Buka panel admin</a>}
+          action={
+            <Link href="/admin" className={buttonVariants({ size: "sm" })}>
+              Buka panel admin
+            </Link>
+          }
         />
       </Section>
 
-      <div className="mt-10 px-4 pb-6 text-[11px] text-muted/70">
-        Stage 2 selesai bila seluruh state di halaman ini terlihat benar di HP
-        Anda.
+      <div className="mt-10 px-4 pb-6 text-[11px] text-muted">
+        Rujukan visual komponen untuk Stage 4 (QA & polish).
       </div>
     </>
   );

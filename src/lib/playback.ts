@@ -82,12 +82,32 @@ export function readPlaybackMap(): Record<string, PlaybackEntry> {
   }
 }
 
+export const PLAYBACK_EVENT = "layar:playback";
+
+function notifyPlaybackChanged() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(PLAYBACK_EVENT));
+}
+
+/** Berlangganan perubahan progres, termasuk perubahan dari tab lain. */
+export function subscribePlayback(onChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  window.addEventListener("storage", onChange);
+  window.addEventListener(PLAYBACK_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(PLAYBACK_EVENT, onChange);
+  };
+}
+
 function writePlaybackMap(entries: Record<string, PlaybackEntry>) {
   const store = storage();
   if (!store) return;
 
   try {
     store.setItem(STORAGE_KEY, JSON.stringify(entries));
+    notifyPlaybackChanged();
   } catch {
     // Kuota penuh: progres dilewati, pemutaran tetap berjalan.
   }
@@ -136,6 +156,33 @@ export function listContinueWatching(limit = 8): PlaybackEntry[] {
     .filter((entry) => isResumable(entry))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, limit);
+}
+
+export const EMPTY_PLAYBACK: PlaybackEntry[] = [];
+
+// Snapshot stabil untuk useSyncExternalStore: nilainya hanya berubah saat isi
+// localStorage benar-benar berubah, sehingga React tidak berputar terus.
+let entrySnapshotRaw = "";
+let entrySnapshotMap: Record<string, PlaybackEntry> = {};
+let continueSnapshotRaw = "";
+let continueSnapshot: PlaybackEntry[] = EMPTY_PLAYBACK;
+
+export function getPlaybackSnapshot(slug: string): PlaybackEntry | null {
+  const raw = storage()?.getItem(STORAGE_KEY) ?? "";
+  if (raw !== entrySnapshotRaw) {
+    entrySnapshotRaw = raw;
+    entrySnapshotMap = readPlaybackMap();
+  }
+  return entrySnapshotMap[slug] ?? null;
+}
+
+export function getContinueWatchingSnapshot(): PlaybackEntry[] {
+  const raw = storage()?.getItem(STORAGE_KEY) ?? "";
+  if (raw !== continueSnapshotRaw) {
+    continueSnapshotRaw = raw;
+    continueSnapshot = listContinueWatching(8);
+  }
+  return continueSnapshot;
 }
 
 export function playbackPercent(entry: PlaybackEntry): number {

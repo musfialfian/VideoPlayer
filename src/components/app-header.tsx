@@ -23,7 +23,7 @@ export function AppHeader({ className }: { className?: string }) {
         <Link
           href="/search"
           aria-label="Cari film dan serial"
-          className="flex size-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-fg active:scale-95"
+          className="-mr-2 flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-fg active:scale-95"
         >
           <Search className="size-[19px]" strokeWidth={1.9} />
         </Link>

@@ -1,7 +1,7 @@
 import { connection } from "next/server";
-import { and, count, desc, eq, inArray, ne } from "drizzle-orm";
-import { db } from "./client";
-import { genres, videoGenres, videos, type VideoRow } from "./schema";
+import { and, count, desc, eq, gt, inArray, ne } from "drizzle-orm";
+import { getDb } from "./client";
+import { genres, videoGenres, videoViews, videos, type VideoRow } from "./schema";
 import type { VideoSummary } from "@/lib/video";
 
 /**
@@ -47,6 +47,7 @@ function toSummary(row: VideoRow, genreName: string): CatalogVideo {
 
 /** Satu genre utama per video (yang paling awal menurut `sort_order`). */
 async function primaryGenreNames(rows: VideoRow[]) {
+  const db = await getDb();
   const byVideoId = new Map<number, string>();
   if (rows.length === 0) return byVideoId;
 
@@ -75,11 +76,13 @@ async function toCatalogVideos(rows: VideoRow[]): Promise<CatalogVideo[]> {
 }
 
 export async function getPublishedVideoCount(): Promise<number> {
+  const db = await getDb();
   const rows = await db.select({ total: count() }).from(videos).where(PUBLISHED);
   return rows[0]?.total ?? 0;
 }
 
 export async function getFeaturedVideo(): Promise<CatalogVideo | null> {
+  const db = await getDb();
   const [featured] = await db
     .select()
     .from(videos)
@@ -101,6 +104,7 @@ export async function getFeaturedVideo(): Promise<CatalogVideo | null> {
 }
 
 export async function getTrendingVideos(limit = 8): Promise<CatalogVideo[]> {
+  const db = await getDb();
   const rows = await db
     .select()
     .from(videos)
@@ -112,6 +116,7 @@ export async function getTrendingVideos(limit = 8): Promise<CatalogVideo[]> {
 }
 
 export async function getLatestVideos(limit = 10): Promise<CatalogVideo[]> {
+  const db = await getDb();
   const rows = await db
     .select()
     .from(videos)
@@ -122,18 +127,8 @@ export async function getLatestVideos(limit = 10): Promise<CatalogVideo[]> {
   return toCatalogVideos(rows);
 }
 
-/** Semua slug terbit — dipakai `generateStaticParams` halaman detail. */
-export async function getPublishedSlugs(): Promise<string[]> {
-  const rows = await db
-    .select({ slug: videos.slug })
-    .from(videos)
-    .where(PUBLISHED)
-    .orderBy(desc(videos.publishedAt));
-
-  return rows.map((row) => row.slug);
-}
-
 export async function getVideoBySlug(slug: string): Promise<VideoDetail | null> {
+  const db = await getDb();
   const [row] = await db
     .select()
     .from(videos)
@@ -164,6 +159,7 @@ export async function getRelatedVideos(
   slug: string,
   limit = 6,
 ): Promise<CatalogVideo[]> {
+  const db = await getDb();
   const [current] = await db
     .select({ id: videos.id })
     .from(videos)
@@ -264,6 +260,7 @@ export async function searchVideos(
   genreSlug?: string,
 ): Promise<SearchResult[]> {
   await connection();
+  const db = await getDb();
 
   const needle = query.trim().toLowerCase();
 
@@ -322,8 +319,61 @@ export async function searchVideos(
   }));
 }
 
+/**
+ * Jendela dedupe tayangan: satu perangkat dihitung sekali per judul
+ * dalam 30 menit (Fitur 6).
+ */
+export const VIEW_WINDOW_MS = 30 * 60 * 1000;
+
+/**
+ * Catat satu tayangan untuk video terbit. `sessionHash` adalah hash dari IP +
+ * user-agent (bukan IP mentah). Mengembalikan null kalau video tidak ada.
+ */
+export async function registerVideoView(
+  slug: string,
+  sessionHash: string,
+): Promise<{ viewCount: number; counted: boolean } | null> {
+  await connection();
+  const db = await getDb();
+
+  const [video] = await db
+    .select({ id: videos.id, viewCount: videos.viewCount })
+    .from(videos)
+    .where(and(PUBLISHED, eq(videos.slug, slug)))
+    .limit(1);
+
+  if (!video) return null;
+
+  const [recent] = await db
+    .select({ id: videoViews.id })
+    .from(videoViews)
+    .where(
+      and(
+        eq(videoViews.videoId, video.id),
+        eq(videoViews.sessionHash, sessionHash),
+        gt(videoViews.viewedAt, new Date(Date.now() - VIEW_WINDOW_MS)),
+      ),
+    )
+    .limit(1);
+
+  if (recent) {
+    return { viewCount: video.viewCount, counted: false };
+  }
+
+  await db.insert(videoViews).values({
+    videoId: video.id,
+    sessionHash,
+  });
+
+  const viewCount = video.viewCount + 1;
+  await db.update(videos).set({ viewCount }).where(eq(videos.id, video.id));
+
+  return { viewCount, counted: true };
+}
+
 export async function getAdminVideos(): Promise<AdminVideo[]> {
   await connection();
+  const db = await getDb();
 
   const rows = await db
     .select()
@@ -359,6 +409,7 @@ export async function getAdminVideos(): Promise<AdminVideo[]> {
 /** Semua genre untuk form admin. */
 export async function getAllGenres() {
   await connection();
+  const db = await getDb();
   return db
     .select({ id: genres.id, name: genres.name, slug: genres.slug })
     .from(genres)
@@ -381,6 +432,7 @@ export async function createVideo(
   },
 ): Promise<number> {
   await connection();
+  const db = await getDb();
 
   const [row] = await db
     .insert(videos)
@@ -425,6 +477,7 @@ export async function updateVideo(
   },
 ): Promise<void> {
   await connection();
+  const db = await getDb();
 
   await db
     .update(videos)

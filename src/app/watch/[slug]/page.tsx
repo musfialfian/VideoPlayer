@@ -2,16 +2,11 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { WatchDetail } from "@/components/watch/watch-detail";
 import { WatchSkeleton } from "@/components/watch/watch-skeleton";
-import { getPublishedSlugs, getVideoBySlug } from "@/db/queries";
+import { getVideoBySlug } from "@/db/queries";
 
 // Halaman ini bergantung pada slug di URL dan isi database, jadi navigasi ke
 // sini memang menunggu request dan tidak punya shell statis yang instan.
 export const instant = false;
-
-export async function generateStaticParams() {
-  const slugs = await getPublishedSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
 
 export async function generateMetadata({
   params,

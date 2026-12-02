@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 type BadgeProps = React.ComponentProps<"span"> & {
-  tone?: "default" | "accent" | "gold" | "outline";
+  tone?: "default" | "accent" | "gold" | "outline" | "success";
 };
 
 export function Badge({ className, tone = "default", ...props }: BadgeProps) {
@@ -14,6 +14,7 @@ export function Badge({ className, tone = "default", ...props }: BadgeProps) {
         tone === "accent" && "bg-accent/15 text-[#ff6b78]",
         tone === "gold" && "bg-gold/15 text-gold",
         tone === "outline" && "border border-line text-muted",
+        tone === "success" && "bg-success/15 text-success",
         className,
       )}
       {...props}

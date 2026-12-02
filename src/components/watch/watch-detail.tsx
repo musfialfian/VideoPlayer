@@ -16,7 +16,7 @@ export async function WatchDetail({ slug }: { slug: string }) {
 
   const related = await getRelatedVideos(slug);
   // Berkas belum diunggah = tombol putar tampil nonaktif, bukan error saat diklik.
-  const playable = isMediaAvailable(video.videoKey);
+  const playable = await isMediaAvailable(video.videoKey);
 
   return <WatchScreen video={video} related={related} playable={playable} />;
 }

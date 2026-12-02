@@ -1,56 +1,37 @@
-import { DatabaseSync } from "node:sqlite";
-import { drizzle } from "drizzle-orm/sqlite-proxy";
+import { drizzle } from "drizzle-orm/d1";
+import { getEnv, type D1Binding } from "@/lib/cloudflare";
+import { ensureDatabase } from "./bootstrap";
 import * as schema from "./schema";
 
 /**
- * Klien database untuk pengembangan lokal.
+ * Klien database untuk Cloudflare D1 (binding `DB`).
  *
- * Produksi memakai Cloudflare D1 (`drizzle-orm/d1` dengan binding `env.DB`),
- * dan Stage 5 tinggal menukar modul ini. Skema, tipe, dan query di
- * `src/db/queries.ts` tidak berubah karena keduanya memakai dialek SQLite.
+ * Satu instance Drizzle per pemanggilan: pembungkusnya tipis, dan D1 tetap
+ * satu-satunya sumber koneksi. `ensureDatabase` membuat tabel + katalog contoh
+ * saat database masih kosong, sehingga deploy pertama langsung berisi data.
  *
- * SQLite lokal memakai modul bawaan Node (`node:sqlite`), jadi tidak ada
- * dependensi native yang perlu dikompilasi.
+ * Di lokal, `next dev` memakai D1 emulasi Wrangler lewat
+ * `initOpenNextCloudflareForDev` di `next.config.ts`.
  */
-
-const DB_PATH = process.env.LAYAR_DB_PATH ?? ".data/layar.db";
-
-function createClient() {
-  const sqlite = new DatabaseSync(DB_PATH);
-  sqlite.exec("PRAGMA journal_mode = WAL;");
-  sqlite.exec("PRAGMA foreign_keys = ON;");
-  sqlite.exec("PRAGMA busy_timeout = 5000;");
-
-  return drizzle(
-    async (sqlText, params, method) => {
-      const statement = sqlite.prepare(sqlText);
-      // Baris sebagai array posisional, sesuai kontrak driver proxy Drizzle.
-      statement.setReturnArrays(true);
-      const values = params.map((value) => (value === undefined ? null : value));
-
-      if (method === "run") {
-        statement.run(...values);
-        return { rows: [] };
-      }
-
-      if (method === "get") {
-        const row = statement.get(...values) as unknown[] | undefined;
-        return { rows: (row ?? []) as unknown[] };
-      }
-
-      return { rows: statement.all(...values) as unknown[] };
-    },
-    { schema },
-  );
-}
 
 type Client = ReturnType<typeof createClient>;
 
-// Satu koneksi per proses: HMR `next dev` bisa memuat modul ini berkali-kali.
-const globalForDb = globalThis as unknown as { layarDb?: Client };
+function createClient(binding: D1Binding) {
+  // Union struktural kita setara dengan `D1Database` milik Cloudflare.
+  return drizzle(binding as unknown as Parameters<typeof drizzle>[0], {
+    schema,
+  });
+}
 
-export const db: Client = globalForDb.layarDb ?? createClient();
+export async function getDb(): Promise<Client> {
+  const env = await getEnv();
 
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.layarDb = db;
+  if (!env.DB) {
+    throw new Error(
+      "Binding D1 `DB` tidak tersedia. Jalankan lewat Wrangler / OpenNext, atau `next dev` dengan initOpenNextCloudflareForDev.",
+    );
+  }
+
+  await ensureDatabase(env);
+  return createClient(env.DB);
 }

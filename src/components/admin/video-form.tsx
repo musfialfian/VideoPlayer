@@ -1,29 +1,37 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { Upload } from "lucide-react";
 import { Genres } from "./genres";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
 import type { AdminVideo } from "@/db/queries";
 
+export type AdminFormState = {
+  title: string;
+  synopsis: string;
+  year: string;
+  durationSeconds: string;
+  rating: string;
+  genreIds: number[];
+  isFeatured: boolean;
+  status: string;
+  existingVideo?: AdminVideo;
+};
 
 interface VideoFormProps {
   genres: { id: number; name: string; slug: string }[];
-  formState: {
-    title: string;
-    synopsis: string;
-    year: string;
-    durationSeconds: string;
-    rating: string;
-    genreIds: number[];
-    isFeatured: boolean;
-    status: string;
-    existingVideo?: AdminVideo;
-  };
-  setFormState: (state: VideoFormProps["formState"]) => void;
+  formState: AdminFormState;
+  setFormState: (state: AdminFormState) => void;
   onCancel: () => void;
-  onSubmit: (file: File | null, videoKey: string | null) => void;
+  onSubmit: (file: File | null, videoKey: string | null) => Promise<void>;
   isEditing?: boolean;
-  onStartEdit?: () => void;
+  adminSecret: string;
 }
+
+const TEXTAREA_CLASS =
+  "min-h-24 w-full rounded-control border border-line bg-surface px-3 py-2 text-sm text-fg transition-colors duration-150 placeholder:text-muted/70 hover:border-[#3a3a42] focus:border-accent/60 focus:bg-elevated focus:outline-none";
 
 export function VideoForm({
   genres,
@@ -32,126 +40,169 @@ export function VideoForm({
   onCancel,
   onSubmit,
   isEditing,
-  onStartEdit,
+  adminSecret,
 }: VideoFormProps) {
+  const { toast } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const [saving, setSaving] = useState(false);
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const next = e.target.files?.[0] ?? null;
-    setFile(next);
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    setFile(event.target.files?.[0] ?? null);
   }
 
-  function handleDrop(e: React.DragEvent) {
-    e.preventDefault();
+  function handleDrop(event: React.DragEvent) {
+    event.preventDefault();
     setDragActive(false);
-    const next = e.dataTransfer.files?.[0] ?? null;
-    setFile(next);
+    setFile(event.dataTransfer.files?.[0] ?? null);
   }
 
-  function handleDragOver(e: React.DragEvent) {
-    e.preventDefault();
-    setDragActive(true);
-  }
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
 
-  function handleDragLeave() {
-    setDragActive(false);
-  }
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    startTransition(async () => {
+    try {
       let videoKey: string | null = null;
+
       if (file) {
         const formData = new FormData();
         formData.append("file", file);
+
         const res = await fetch("/api/admin/upload", {
           method: "POST",
+          headers: adminSecret ? { "x-admin-secret": adminSecret } : undefined,
           body: formData,
         });
+
         if (!res.ok) {
-          const data = await res.json();
-          alert(data.error || "Upload gagal");
+          const data = (await res.json().catch(() => null)) as {
+            error?: string;
+          } | null;
+          toast({
+            tone: "error",
+            title: "Upload gagal",
+            description: data?.error ?? "Berkas tidak bisa diunggah. Coba lagi.",
+          });
           return;
         }
-        const data = await res.json();
-        videoKey = data.videoKey;
+
+        const data = (await res.json()) as { videoKey?: string };
+        videoKey = data.videoKey ?? null;
       }
-      onSubmit(file, videoKey);
-    });
+
+      await onSubmit(file, videoKey);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-control border border-line bg-surface/50 p-4">
+    <form
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-4 rounded-control border border-line bg-surface/50 p-4"
+    >
       <div className="flex flex-col gap-1.5">
-        <label className="text-[12px] font-medium text-muted">Judul</label>
-        <input
+        <label htmlFor="admin-title" className="text-[12px] font-medium text-muted">
+          Judul
+        </label>
+        <Input
+          id="admin-title"
           type="text"
           value={formState.title}
-          onChange={(e) => setFormState({ ...formState, title: e.target.value })}
+          onChange={(event) =>
+            setFormState({ ...formState, title: event.target.value })
+          }
           placeholder="Judul film"
-          className="h-10 w-full rounded-control border border-line bg-elevated px-3 text-sm text-fg outline-none transition-focus focus:border-accent focus:ring-1 focus:ring-accent/40 placeholder:text-muted/60"
+          autoComplete="off"
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[12px] font-medium text-muted">Sinopsis</label>
+        <label
+          htmlFor="admin-synopsis"
+          className="text-[12px] font-medium text-muted"
+        >
+          Sinopsis
+        </label>
         <textarea
+          id="admin-synopsis"
           value={formState.synopsis}
-          onChange={(e) => setFormState({ ...formState, synopsis: e.target.value })}
-          placeholder="Ringkasan cerita..."
+          onChange={(event) =>
+            setFormState({ ...formState, synopsis: event.target.value })
+          }
+          placeholder="Ringkasan cerita…"
           rows={3}
-          className="resize-none rounded-control border border-line bg-elevated px-3 py-2 text-sm text-fg outline-none transition-focus focus:border-accent focus:ring-1 focus:ring-accent/40 placeholder:text-muted/60"
+          className={TEXTAREA_CLASS}
         />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
-          <label className="text-[12px] font-medium text-muted">Tahun</label>
-          <input
+          <label
+            htmlFor="admin-year"
+            className="text-[12px] font-medium text-muted"
+          >
+            Tahun
+          </label>
+          <Input
+            id="admin-year"
             type="number"
             value={formState.year}
-            onChange={(e) => setFormState({ ...formState, year: e.target.value })}
+            onChange={(event) =>
+              setFormState({ ...formState, year: event.target.value })
+            }
             min={1900}
             max={2100}
-            className="h-10 w-full rounded-control border border-line bg-elevated px-3 text-sm text-fg outline-none transition-focus focus:border-accent focus:ring-1 focus:ring-accent/40 placeholder:text-muted/60"
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <label className="text-[12px] font-medium text-muted">Durasi (menit)</label>
-          <input
+          <label
+            htmlFor="admin-duration"
+            className="text-[12px] font-medium text-muted"
+          >
+            Durasi (menit)
+          </label>
+          <Input
+            id="admin-duration"
             type="number"
             value={formState.durationSeconds}
-            onChange={(e) => setFormState({ ...formState, durationSeconds: e.target.value })}
+            onChange={(event) =>
+              setFormState({ ...formState, durationSeconds: event.target.value })
+            }
             min={0}
             max={9999}
-            className="h-10 w-full rounded-control border border-line bg-elevated px-3 text-sm text-fg outline-none transition-focus focus:border-accent focus:ring-1 focus:ring-accent/40 placeholder:text-muted/60"
           />
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[12px] font-medium text-muted">Rating</label>
-        <input
+        <label
+          htmlFor="admin-rating"
+          className="text-[12px] font-medium text-muted"
+        >
+          Rating
+        </label>
+        <Input
+          id="admin-rating"
           type="number"
           value={formState.rating}
-          onChange={(e) => setFormState({ ...formState, rating: e.target.value })}
+          onChange={(event) =>
+            setFormState({ ...formState, rating: event.target.value })
+          }
           min={0}
           max={10}
           step={0.1}
-          className="h-10 w-full rounded-control border border-line bg-elevated px-3 text-sm text-fg outline-none transition-focus focus:border-accent focus:ring-1 focus:ring-accent/40 placeholder:text-muted/60"
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[12px] font-medium text-muted">Genre</label>
+        <span className="text-[12px] font-medium text-muted">Genre</span>
         <Genres
           genres={genres}
           selectedIds={formState.genreIds}
           onToggle={(id) => {
             const next = formState.genreIds.includes(id)
-              ? formState.genreIds.filter((x) => x !== id)
+              ? formState.genreIds.filter((genreId) => genreId !== id)
               : [...formState.genreIds, id];
             setFormState({ ...formState, genreIds: next });
           }}
@@ -159,95 +210,99 @@ export function VideoForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[12px] font-medium text-muted">File Video (MP4)</label>
+        <span className="text-[12px] font-medium text-muted">
+          File Video (MP4)
+        </span>
         <div
           className={`relative rounded-control border-2 border-dashed px-4 py-6 text-center transition-colors ${
-            file ? "border-accent/60 bg-accent/5" : dragActive ? "border-accent/60 bg-accent/5" : "border-line bg-elevated/50"
+            file || dragActive
+              ? "border-accent/60 bg-accent/5"
+              : "border-line bg-elevated/50"
           }`}
           onDrop={handleDrop}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragActive(true);
+          }}
+          onDragLeave={() => setDragActive(false)}
         >
           <input
             type="file"
             accept="video/mp4,.mp4"
             onChange={handleFileChange}
-            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            aria-label="Pilih berkas video MP4"
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
           />
           {file ? (
             <div className="flex flex-col items-center gap-1">
-              <span className="text-sm text-accent font-medium">{file.name}</span>
-              <span className="text-[11px] text-muted">{(file.size / 1024 / 1024).toFixed(1)} MB</span>
+              <span className="max-w-full truncate text-sm font-medium text-accent">
+                {file.name}
+              </span>
+              <span className="text-[11px] text-muted">
+                {(file.size / 1024 / 1024).toFixed(1)} MB
+              </span>
             </div>
           ) : (
             <div className="flex flex-col items-center gap-1">
-              <svg
-                className="size-8 text-muted"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-                <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              </svg>
-              <span className="text-[12px] text-muted">Tarik file ke sini atau pilih</span>
+              <Upload className="size-7 text-muted" strokeWidth={1.75} />
+              <span className="text-[12px] text-muted">
+                Tarik file ke sini atau pilih
+              </span>
             </div>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
-        <label className="flex items-center gap-2 text-[12px] text-muted">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <label className="flex min-h-11 items-center gap-2 text-[12px] text-muted">
           <input
             type="checkbox"
             checked={formState.isFeatured}
-            onChange={(e) => setFormState({ ...formState, isFeatured: e.target.checked })}
-            className="h-4 w-4 rounded border-line bg-elevated text-accent focus:ring-accent/40"
+            onChange={(event) =>
+              setFormState({ ...formState, isFeatured: event.target.checked })
+            }
+            className="size-4 rounded border-line bg-elevated accent-accent"
           />
           Featured
         </label>
-        <label className="flex items-center gap-2 text-[12px] text-muted">
+        <label className="flex min-h-11 items-center gap-2 text-[12px] text-muted">
           <input
             type="radio"
             name="status"
             value="draft"
             checked={formState.status === "draft"}
-            onChange={(e) => setFormState({ ...formState, status: e.target.value })}
-            className="h-4 w-4 border-line bg-elevated text-accent focus:ring-accent/40"
+            onChange={(event) =>
+              setFormState({ ...formState, status: event.target.value })
+            }
+            className="size-4 border-line bg-elevated accent-accent"
           />
           Draft
         </label>
-        <label className="flex items-center gap-2 text-[12px] text-muted">
+        <label className="flex min-h-11 items-center gap-2 text-[12px] text-muted">
           <input
             type="radio"
             name="status"
             value="published"
             checked={formState.status === "published"}
-            onChange={(e) => setFormState({ ...formState, status: e.target.value })}
-            className="h-4 w-4 border-line bg-elevated text-accent focus:ring-accent/40"
+            onChange={(event) =>
+              setFormState({ ...formState, status: event.target.value })
+            }
+            className="size-4 border-line bg-elevated accent-accent"
           />
           Published
         </label>
       </div>
 
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="inline-flex items-center justify-center gap-2 h-11 rounded-control border border-line bg-elevated px-4 text-sm font-medium text-fg transition-[background-color,border-color,color,transform,opacity] duration-150 select-none active:scale-[0.98] hover:bg-elevated/80"
-        >
+        <Button type="button" variant="secondary" onClick={onCancel}>
           Batal
-        </button>
-        <button
+        </Button>
+        <Button
           type="submit"
-          disabled={isPending || (!formState.title && !file)}
-          className="inline-flex items-center justify-center gap-2 h-11 rounded-control bg-accent text-white shadow-card transition-[background-color,border-color,color,transform,opacity] duration-150 select-none active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 hover:bg-accent-hover focus-visible:bg-accent-hover px-4 text-sm font-semibold"
+          disabled={saving || (!formState.title && !file)}
         >
-          {isPending ? "Menyimpan..." : isEditing ? "Simpan Edit" : "Upload + Tambah"}
-        </button>
+          {saving ? "Menyimpan…" : isEditing ? "Simpan Edit" : "Upload + Tambah"}
+        </Button>
       </div>
     </form>
   );

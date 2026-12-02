@@ -45,3 +45,6 @@ next-env.d.ts
 
 # database katalog lokal (cermin D1)
 /.data/
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/

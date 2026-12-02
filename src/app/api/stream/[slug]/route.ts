@@ -1,20 +1,12 @@
-import { createReadStream } from "node:fs";
-import { Readable } from "node:stream";
 import type { NextRequest } from "next/server";
 import { getVideoBySlug } from "@/db/queries";
-import {
-  mediaFileSize,
-  mediaPublicUrl,
-  resolveMediaPath,
-} from "@/lib/media";
+import { getMediaObject, mediaObjectSize, mediaPublicUrl } from "@/lib/media";
 
 /**
- * Menyajikan berkas video per slug dengan dukungan HTTP Range, supaya pemutar
- * bisa melompat ke tengah video tanpa mengunduh seluruh berkas.
+ * Menyajikan berkas video per slug dari R2 dengan dukungan HTTP Range, supaya
+ * pemutar bisa melompat ke tengah video tanpa mengunduh seluruh berkas.
  *
- * Sumber berkas:
- * - `R2_PUBLIC_BASE_URL` terisi → dialihkan ke URL objek R2 (Stage 5).
- * - Selain itu dibaca dari `.data/media/<video_key>` (pengembangan lokal).
+ * Kalau `R2_PUBLIC_BASE_URL` diatur, request dialihkan (302) ke URL objek R2.
  */
 
 type RouteContext = { params: Promise<{ slug: string }> };
@@ -30,15 +22,6 @@ function rangeNotSatisfiable(size: number) {
   });
 }
 
-function toWebStream(filePath: string, start?: number, end?: number) {
-  const nodeStream =
-    start === undefined
-      ? createReadStream(filePath)
-      : createReadStream(filePath, { start, end });
-
-  return Readable.toWeb(nodeStream) as unknown as ReadableStream<Uint8Array>;
-}
-
 export async function GET(request: NextRequest, { params }: RouteContext) {
   const { slug } = await params;
   const video = await getVideoBySlug(slug);
@@ -47,15 +30,13 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     return jsonError("Video tidak ditemukan", 404);
   }
 
-  const remoteUrl = mediaPublicUrl(video.videoKey);
+  const remoteUrl = await mediaPublicUrl(video.videoKey);
   if (remoteUrl) {
     return Response.redirect(remoteUrl, 302);
   }
 
-  const filePath = resolveMediaPath(video.videoKey);
-  const size = mediaFileSize(video.videoKey);
-
-  if (!filePath || size === null) {
+  const size = await mediaObjectSize(video.videoKey);
+  if (size === null) {
     return jsonError("Berkas video belum tersedia", 404);
   }
 
@@ -67,8 +48,11 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
 
   const range = request.headers.get("range");
   if (!range) {
+    const object = await getMediaObject(video.videoKey);
+    if (!object) return jsonError("Berkas video belum tersedia", 404);
+
     headers.set("Content-Length", String(size));
-    return new Response(toWebStream(filePath), { status: 200, headers });
+    return new Response(object.body, { status: 200, headers });
   }
 
   const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
@@ -88,7 +72,7 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     end = size - 1;
   } else {
     start = Number(rawStart);
-    end = rawEnd === "" ? size - 1 : Number(rawEnd);
+    end = rawEnd === "" ? size - 1 : Math.min(Number(rawEnd), size - 1);
 
     if (
       !Number.isFinite(start) ||
@@ -98,15 +82,26 @@ export async function GET(request: NextRequest, { params }: RouteContext) {
     ) {
       return rangeNotSatisfiable(size);
     }
-
-    end = Math.min(end, size - 1);
   }
 
-  headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
-  headers.set("Content-Length", String(end - start + 1));
-
-  return new Response(toWebStream(filePath, start, end), {
-    status: 206,
-    headers,
+  const object = await getMediaObject(video.videoKey, {
+    offset: start,
+    length: end - start + 1,
   });
+
+  if (!object) {
+    return jsonError("Berkas video belum tersedia", 404);
+  }
+
+  const offset = object.range?.offset ?? start;
+  const length = object.range?.length ?? end - start + 1;
+
+  headers.set(
+    "Content-Range",
+    `bytes ${offset}-${offset + length - 1}/${size}`,
+  );
+  headers.set("Content-Length", String(length));
+  if (object.httpEtag) headers.set("ETag", object.httpEtag);
+
+  return new Response(object.body, { status: 206, headers });
 }
