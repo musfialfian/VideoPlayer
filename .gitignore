@@ -40,10 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# local data (sqlite + uploaded media)
-/data
+# local dev server logs
+.dev/
 
-# Cloudflare / OpenNext build output
-/.open-next/
-/.wrangler/
-/freebuff-sites-build/
+# database katalog lokal (cermin D1)
+/.data/

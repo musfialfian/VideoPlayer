@@ -1,55 +1,49 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
-import { Toaster } from "sonner";
-import { ServiceWorkerRegister } from "@/components/service-worker-register";
+import { BottomNav } from "@/components/bottom-nav";
+import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  variable: "--font-jakarta",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "LAYAR",
-  description: "Streaming video pribadi",
-  manifest: "/manifest.webmanifest",
-  icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/icon-192.png",
+  title: {
+    default: "LAYAR — Nonton Film & Serial",
+    template: "%s · LAYAR",
   },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "LAYAR",
-  },
+  description:
+    "Streaming film dan serial pilihan dalam kualitas HD, dioptimalkan untuk layar HP.",
+  applicationName: "LAYAR",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B0B0D",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#0b0b0d",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="id" className={`${jakarta.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-bg text-text">
-        {children}
-        <ServiceWorkerRegister />
-        <Toaster
-          theme="dark"
-          position="top-center"
-          toastOptions={{
-            style: {
-              background: "var(--surface)",
-              color: "var(--text)",
-              border: "1px solid var(--border)",
-            },
-          }}
-        />
+    <html lang="id" className={jakarta.variable}>
+      <body className="min-h-dvh bg-bg font-sans text-fg">
+        <ToastProvider>
+          {/* Mobile-first shell: content never exceeds a comfortable reading width. */}
+          <div className="mx-auto flex min-h-dvh w-full max-w-[640px] flex-col">
+            <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom,0px))]">
+              {children}
+            </main>
+            <BottomNav />
+          </div>
+        </ToastProvider>
       </body>
     </html>
   );

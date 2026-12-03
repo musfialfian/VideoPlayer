@@ -121,3 +121,10 @@ menunjuk `freebuff-sites-build/entry.js` yang hanya dibuat pipeline Sites.
 - Hanya unggah konten yang Anda miliki atau berlisensi.
 - Backup database, media, dan ambang biaya: [`docs/OPS.md`](docs/OPS.md).
 - Rencana pengembangan lanjutan: [`docs/BACKLOG.md`](docs/BACKLOG.md).
+
+## Perubahan lokal terkini
+
+- Kolom `rating` ditambahkan ke skema SQLite dan katalog contoh (seed-data.json).
+- Poster generatif (`PosterArt`) dan hero featured (`HomeHero`) ditambahkan ke beranda.
+- Badge rating dan branding footer ditambahkan ke halaman beranda.
+- Header branding disamakan dengan tampilan cloud.
