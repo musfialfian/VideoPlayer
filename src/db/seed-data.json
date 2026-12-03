@@ -1,0 +1,92 @@
+{
+  "genres": [
+    { "slug": "aksi", "name": "Aksi" },
+    { "slug": "drama", "name": "Drama" },
+    { "slug": "komedi", "name": "Komedi" },
+    { "slug": "thriller", "name": "Thriller" },
+    { "slug": "romansa", "name": "Romansa" },
+    { "slug": "dokumenter", "name": "Dokumenter" }
+  ],
+  "videos": [
+    {
+      "title": "Senja di Pelabuhan",
+      "slug": "senja-di-pelabuhan",
+      "synopsis": "Seorang nelayan muda kembali ke kampung halamannya dan menemukan rahasia lama yang tersimpan di balik dermaga tua.",
+      "year": 2025,
+      "duration": 5420,
+      "featured": 1,
+      "rating": 8.4,
+      "genres": ["drama", "romansa"]
+    },
+    {
+      "title": "Operasi Tengah Malam",
+      "slug": "operasi-tengah-malam",
+      "synopsis": "Tim kecil harus menyusup ke gedung yang dijaga ketat sebelum fajar, dengan waktu yang terus menipis.",
+      "year": 2024,
+      "duration": 6180,
+      "featured": 1,
+      "rating": 7.9,
+      "genres": ["aksi", "thriller"]
+    },
+    {
+      "title": "Kopi dan Hujan",
+      "slug": "kopi-dan-hujan",
+      "synopsis": "Dua orang asing bertemu di kedai kopi kecil setiap kali hujan turun, tanpa pernah bertukar nama.",
+      "year": 2025,
+      "duration": 4680,
+      "featured": 0,
+      "rating": 8.1,
+      "genres": ["romansa", "drama"]
+    },
+    {
+      "title": "Tawa di Lantai Tiga",
+      "slug": "tawa-di-lantai-tiga",
+      "synopsis": "Kantor yang seharusnya sepi berubah kacau ketika sebuah kesalahpahaman kecil menyebar ke seluruh lantai.",
+      "year": 2023,
+      "duration": 5100,
+      "featured": 0,
+      "rating": 7.5,
+      "genres": ["komedi"]
+    },
+    {
+      "title": "Jejak di Hutan Kabut",
+      "slug": "jejak-di-hutan-kabut",
+      "synopsis": "Sekelompok pendaki tersesat dan mulai menyadari bahwa mereka tidak sendirian di dalam kabut.",
+      "year": 2024,
+      "duration": 5760,
+      "featured": 1,
+      "rating": 8.7,
+      "genres": ["thriller", "aksi"]
+    },
+    {
+      "title": "Nusantara dari Udara",
+      "slug": "nusantara-dari-udara",
+      "synopsis": "Perjalanan sinematik melintasi pulau-pulau Indonesia, dari puncak gunung hingga garis pantai yang tersembunyi.",
+      "year": 2025,
+      "duration": 3900,
+      "featured": 0,
+      "rating": 8.0,
+      "genres": ["dokumenter"]
+    },
+    {
+      "title": "Rumah Tanpa Nama",
+      "slug": "rumah-tanpa-nama",
+      "synopsis": "Seorang arsitek muda harus merenovasi rumah warisan keluarganya sambil menghadapi masa lalu yang belum selesai.",
+      "year": 2022,
+      "duration": 6600,
+      "featured": 0,
+      "rating": 7.7,
+      "genres": ["drama"]
+    },
+    {
+      "title": "Balapan Terakhir",
+      "slug": "balapan-terakhir",
+      "synopsis": "Pembalap veteran kembali ke lintasan untuk satu balapan terakhir, melawan rival lama dan bayangannya sendiri.",
+      "year": 2024,
+      "duration": 5940,
+      "featured": 0,
+      "rating": 8.3,
+      "genres": ["aksi", "drama"]
+    }
+  ]
+}

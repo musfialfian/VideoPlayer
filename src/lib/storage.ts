@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { getFiles } from "@/lib/cloudflare";
 
 const LOCAL_DIR =
   process.env.LOCAL_UPLOAD_DIR || path.join(process.cwd(), "data", "uploads");
@@ -35,6 +36,21 @@ function contentTypeFor(key: string): string {
   return "video/mp4";
 }
 
+function parseRange(
+  range: string | undefined,
+  total: number
+): { start: number; end: number } | null {
+  if (!range) return null;
+  const match = /bytes=(\d*)-(\d*)/.exec(range);
+  if (!match) return null;
+  let start = match[1] ? parseInt(match[1], 10) : 0;
+  let end = match[2] ? parseInt(match[2], 10) : total - 1;
+  if (Number.isNaN(start)) start = 0;
+  if (Number.isNaN(end) || end >= total) end = total - 1;
+  if (start > end) start = 0;
+  return { start, end };
+}
+
 export type ObjectResult = {
   body: Buffer;
   status: number;
@@ -49,6 +65,15 @@ export async function putObject(
   body: Buffer | Uint8Array,
   contentType: string
 ): Promise<void> {
+  // Worker: tulis langsung ke binding R2 `FILES`.
+  const files = await getFiles();
+  if (files) {
+    await files.put(key, new Uint8Array(body), {
+      httpMetadata: { contentType },
+    });
+    return;
+  }
+
   if (isR2Configured()) {
     const res = await signedRequest("PUT", key, {
       body: body as BodyInit,
@@ -57,13 +82,45 @@ export async function putObject(
     if (!res.ok) throw new Error(`R2 upload failed: ${res.status}`);
     return;
   }
+
   const filePath = path.join(LOCAL_DIR, key);
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, body);
 }
 
-export async function getObject(key: string, range?: string): Promise<ObjectResult | null> {
+export async function getObject(
+  key: string,
+  range?: string
+): Promise<ObjectResult | null> {
   const contentType = contentTypeFor(key);
+
+  // Worker: baca dari binding R2 `FILES`.
+  const files = await getFiles();
+  if (files) {
+    const head = (await files.head(key)) as { size?: number } | null;
+    const total = head?.size ?? 0;
+    if (!total) return null;
+
+    const slice = parseRange(range, total);
+    const object = await files.get(
+      key,
+      slice ? { range: { offset: slice.start, length: slice.end - slice.start + 1 } } : undefined
+    );
+    if (!object) return null;
+
+    const buffer = Buffer.from(await new Response(object.body).arrayBuffer());
+    if (slice) {
+      return {
+        body: buffer,
+        status: 206,
+        contentType,
+        total,
+        start: slice.start,
+        end: slice.end,
+      };
+    }
+    return { body: buffer, status: 200, contentType, total, start: 0, end: total - 1 };
+  }
 
   if (isR2Configured()) {
     const res = await signedRequest("GET", key, {
@@ -96,17 +153,17 @@ export async function getObject(key: string, range?: string): Promise<ObjectResu
   const total = stat.size;
   const data = await fs.readFile(filePath);
 
-  if (range) {
-    const match = /bytes=(\d*)-(\d*)/.exec(range);
-    if (match) {
-      let start = match[1] ? parseInt(match[1], 10) : 0;
-      let end = match[2] ? parseInt(match[2], 10) : total - 1;
-      if (Number.isNaN(start)) start = 0;
-      if (Number.isNaN(end) || end >= total) end = total - 1;
-      if (start > end) start = 0;
-      const chunk = data.subarray(start, end + 1);
-      return { body: chunk, status: 206, contentType, total, start, end };
-    }
+  const slice = parseRange(range, total);
+  if (slice) {
+    const chunk = data.subarray(slice.start, slice.end + 1);
+    return {
+      body: chunk,
+      status: 206,
+      contentType,
+      total,
+      start: slice.start,
+      end: slice.end,
+    };
   }
 
   return { body: data, status: 200, contentType, total, start: 0, end: total - 1 };
@@ -114,10 +171,18 @@ export async function getObject(key: string, range?: string): Promise<ObjectResu
 
 export async function deleteObject(key: string): Promise<void> {
   if (!key) return;
+
+  const files = await getFiles();
+  if (files) {
+    await files.delete(key);
+    return;
+  }
+
   if (isR2Configured()) {
     await signedRequest("DELETE", key);
     return;
   }
+
   try {
     await fs.unlink(path.join(LOCAL_DIR, key));
   } catch {

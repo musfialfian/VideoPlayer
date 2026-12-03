@@ -5,13 +5,27 @@ import fs from "node:fs";
 const dbPath =
   process.env.DATABASE_PATH || path.join(process.cwd(), "data", "layar.db");
 
-fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+let instance: Database.Database | null = null;
 
-export const sqlite = new Database(dbPath);
-sqlite.pragma("journal_mode = WAL");
-sqlite.pragma("foreign_keys = ON");
+/**
+ * Koneksi SQLite lokal (dev/Node).
+ *
+ * Sengaja lazy: di Cloudflare Workers modul `better-sqlite3` tidak boleh
+ * dibuka. Kode memanggil fungsi ini hanya ketika binding D1 tidak tersedia.
+ */
+export function getSqlite(): Database.Database {
+  if (instance) return instance;
 
-export function ensureSchema() {
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new Database(dbPath);
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+  ensureSchema(db);
+  instance = db;
+  return db;
+}
+
+function ensureSchema(sqlite: Database.Database) {
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS videos (
       id               TEXT PRIMARY KEY,
@@ -24,6 +38,7 @@ export function ensureSchema() {
       duration_seconds INTEGER NOT NULL DEFAULT 0,
       release_year     INTEGER,
       is_featured      INTEGER NOT NULL DEFAULT 0,
+      rating           REAL NOT NULL DEFAULT 0,
       status           TEXT NOT NULL DEFAULT 'published',
       view_count       INTEGER NOT NULL DEFAULT 0,
       created_at       TEXT NOT NULL DEFAULT (datetime('now')),
@@ -51,5 +66,3 @@ export function ensureSchema() {
     CREATE INDEX IF NOT EXISTS idx_views_video_time ON video_views(video_id, viewed_at);
   `);
 }
-
-ensureSchema();

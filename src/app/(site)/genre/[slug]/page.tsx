@@ -12,15 +12,15 @@ type Params = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const genre = getGenreBySlug(slug);
+  const genre = await getGenreBySlug(slug);
   return { title: genre ? `${genre.name} — LAYAR` : "Genre tidak ditemukan — LAYAR" };
 }
 
 export default async function GenrePage({ params }: Params) {
   const { slug } = await params;
-  const genre = getGenreBySlug(slug);
+  const genre = await getGenreBySlug(slug);
   if (!genre) notFound();
-  const videos = getVideosByGenre(slug);
+  const videos = await getVideosByGenre(slug);
 
   return (
     <div className="px-4 pt-4">

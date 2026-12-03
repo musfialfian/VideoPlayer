@@ -3,9 +3,8 @@ import { z } from "zod";
 import crypto from "node:crypto";
 import { isAdmin } from "@/lib/auth";
 import { putObject } from "@/lib/storage";
-import { createVideo } from "@/db/queries";
+import { createVideo, slugExists } from "@/db/queries";
 import { slugify } from "@/lib/format";
-import { sqlite } from "@/db";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,12 +26,11 @@ function extFor(name: string, fallback: string): string {
   return m ? m[1].toLowerCase() : fallback;
 }
 
-function uniqueSlug(base: string): string {
+async function uniqueSlug(base: string): Promise<string> {
   const root = base || "video";
   let slug = root;
   let n = 2;
-  const stmt = sqlite.prepare("SELECT id FROM videos WHERE slug = ?");
-  while (stmt.get(slug)) slug = `${root}-${n++}`;
+  while (await slugExists(slug)) slug = `${root}-${n++}`;
   return slug;
 }
 
@@ -95,7 +93,7 @@ export async function POST(req: NextRequest) {
   }
 
   const id = crypto.randomUUID();
-  const slug = uniqueSlug(slugify(data.slug || data.title));
+  const slug = await uniqueSlug(slugify(data.slug || data.title));
   const videoKey = `videos/${id}.mp4`;
 
   try {
@@ -138,7 +136,7 @@ export async function POST(req: NextRequest) {
     const year = data.releaseYear ? parseInt(data.releaseYear, 10) : null;
     const minutes = data.durationMinutes ? parseFloat(data.durationMinutes) : 0;
 
-    createVideo({
+    await createVideo({
       id,
       title: data.title,
       slug,

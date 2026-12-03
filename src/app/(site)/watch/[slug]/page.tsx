@@ -12,7 +12,7 @@ type Params = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params;
-  const video = getVideoBySlug(slug);
+  const video = await getVideoBySlug(slug);
   if (!video) return { title: "Video tidak ditemukan — LAYAR" };
   return {
     title: `${video.title} — LAYAR`,
@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function WatchPage({ params }: Params) {
   const { slug } = await params;
-  const video = getVideoBySlug(slug);
+  const video = await getVideoBySlug(slug);
   if (!video) notFound();
 
   return (

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
 
 export const videos = sqliteTable("videos", {
   id: text("id").primaryKey(),
@@ -11,6 +11,7 @@ export const videos = sqliteTable("videos", {
   durationSeconds: integer("duration_seconds").notNull().default(0),
   releaseYear: integer("release_year"),
   isFeatured: integer("is_featured").notNull().default(0),
+  rating: real("rating").notNull().default(0),
   status: text("status").notNull().default("published"),
   viewCount: integer("view_count").notNull().default(0),
   createdAt: text("created_at").notNull().default("(datetime('now'))"),

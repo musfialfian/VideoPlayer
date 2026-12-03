@@ -42,3 +42,8 @@ next-env.d.ts
 
 # local data (sqlite + uploaded media)
 /data
+
+# Cloudflare / OpenNext build output
+/.open-next/
+/.wrangler/
+/freebuff-sites-build/

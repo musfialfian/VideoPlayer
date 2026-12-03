@@ -7,6 +7,6 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminUploadPage() {
   if (!(await isAdmin())) redirect("/admin/login");
-  const genres = getGenres();
+  const genres = await getGenres();
   return <UploadForm genres={genres} />;
 }

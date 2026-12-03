@@ -9,6 +9,6 @@ export default async function SearchPage({
   searchParams: Promise<{ q?: string }>;
 }) {
   const { q } = await searchParams;
-  const genres = getGenres().filter((g) => g.count > 0);
+  const genres = (await getGenres()).filter((g) => g.count > 0);
   return <SearchClient genres={genres} initialQuery={q ?? ""} />;
 }

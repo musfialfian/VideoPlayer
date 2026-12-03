@@ -7,6 +7,6 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   if (!(await isAdmin())) redirect("/admin/login");
-  const videos = getAllVideos();
+  const videos = await getAllVideos();
   return <AdminDashboard videos={videos} />;
 }

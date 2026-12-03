@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get("q")?.trim() ?? "";
   const genre = req.nextUrl.searchParams.get("genre")?.trim() || undefined;
-  const videos = q || genre ? searchVideos(q, genre) : getLatest(40);
+  const videos = q || genre ? await searchVideos(q, genre) : await getLatest(40);
   return NextResponse.json({ videos });
 }

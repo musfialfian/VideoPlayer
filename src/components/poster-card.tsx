@@ -1,9 +1,10 @@
 import Link from "next/link";
-import type { VideoCard } from "@/db/queries";
+import { Star } from "lucide-react";
+import { PosterArt } from "@/components/poster-art";
 import { formatDuration } from "@/lib/format";
+import type { VideoCard } from "@/db/queries";
 
 export function PosterCard({ video, width }: { video: VideoCard; width?: number }) {
-  const initial = video.title.trim().charAt(0).toUpperCase();
   return (
     <Link
       href={`/watch/${video.slug}`}
@@ -11,25 +12,17 @@ export function PosterCard({ video, width }: { video: VideoCard; width?: number 
       style={width ? { width } : undefined}
     >
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-border bg-surface-2">
-        {video.posterKey ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={`/api/media/${video.posterKey}`}
-            alt={`Poster ${video.title}`}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            loading="lazy"
-          />
-        ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-surface-2 px-2 text-center">
-            <span className="text-3xl font-bold text-text-muted/60">{initial}</span>
-            <span className="line-clamp-2 text-[11px] font-medium text-text-muted">
-              {video.title}
-            </span>
-          </div>
-        )}
+        <PosterArt seed={video.slug} title={video.title} />
+
+        <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-bold text-gold backdrop-blur-sm">
+          <Star className="size-2.5 fill-current" />
+          {video.rating.toFixed(1)}
+        </span>
+
         <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-text">
           {formatDuration(video.durationSeconds)}
         </span>
+
         {video.isFeatured ? (
           <span className="absolute left-1.5 top-1.5 rounded bg-gold px-1.5 py-0.5 text-[10px] font-semibold text-black">
             Trending

@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 async function respond(req: NextRequest, ctx: Ctx, withBody: boolean) {
   const { id } = await ctx.params;
-  const file = getVideoFileKey(id);
+  const file = await getVideoFileKey(id);
   if (!file) return new Response("Not found", { status: 404 });
 
   const range = req.headers.get("range") ?? undefined;

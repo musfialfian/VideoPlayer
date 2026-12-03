@@ -81,6 +81,40 @@ src/lib/            auth, storage, progress, format
 data/               SQLite + unggahan lokal (git-ignored)
 ```
 
+## Deploy (Stage 5)
+
+Konfigurasi Cloudflare sudah disiapkan: `freebuff.wrangler.jsonc` (binding `DB`
+D1, `FILES` R2, cache OpenNext) dan `freebuff.open-next.config.ts`. Kode database
+memilih otomatis: binding D1 dipakai saat berjalan di Worker, sedangkan
+`next dev`/`next start` tetap memakai SQLite lokal. Upload media memakai binding
+R2 `FILES` bila tersedia, lalu kredensial `R2_*`, lalu disk lokal.
+
+Deploy belum dijalankan. Langkah berikutnya: siapkan site di Sites/Cloudflare,
+pasang binding `DB` + `FILES`, set `ADMIN_PASSWORD` (atau `ADMIN_SECRET`), lalu
+deploy lewat alur OpenNext/Sites. Migrasi D1 dibuat otomatis oleh
+`src/db/bootstrap.ts` saat request pertama (tabel + katalog contoh).
+
+### Uji lokal dengan workerd (tanpa kredensial Cloudflare)
+
+`wrangler.local.jsonc` menjalankan hasil build OpenNext dengan D1/R2 lokal di
+`.wrangler/state`, memakai binding yang sama dengan produksi (`DB`, `FILES`):
+
+```bash
+npx opennextjs-cloudflare build --config wrangler.local.jsonc \
+  --openNextConfigPath freebuff.open-next.config.ts
+npx wrangler dev --config wrangler.local.jsonc --ip 127.0.0.1 --port 8787 \
+  --persist-to .wrangler/state
+
+# request pertama membuat tabel, mengisi katalog contoh, dan menyalin klip demo ke R2
+curl -s http://127.0.0.1:8787/api/videos >/dev/null
+npx wrangler d1 execute layar-local-db --local --persist-to .wrangler/state \
+  --config wrangler.local.jsonc --command \
+  "SELECT (SELECT COUNT(*) FROM videos), (SELECT COUNT(*) FROM genres)"
+```
+
+`freebuff.wrangler.jsonc` sendiri tidak dipakai untuk uji lokal: `main`-nya
+menunjuk `freebuff-sites-build/entry.js` yang hanya dibuat pipeline Sites.
+
 ## Catatan
 
 - Tidak ada akun penonton; progres tontonan tersimpan per perangkat.

@@ -28,6 +28,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "videoId wajib" }, { status: 400 });
   }
 
-  recordView(body.videoId);
+  await recordView(body.videoId);
   return NextResponse.json({ ok: true });
 }
